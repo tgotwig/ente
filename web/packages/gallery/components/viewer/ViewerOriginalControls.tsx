@@ -85,8 +85,7 @@ const SlideOriginalControls: React.FC<SlideOriginalControlsProps> = ({
     };
 
     return (
-        // The viewer is dark in both themes.
-        <div className="dark" onPointerDown={handlePointerDown}>
+        <div onPointerDown={handlePointerDown}>
             <OriginalControls
                 {...{ isShown, setIsShown, onRevert }}
                 isCompact={useIsSmallWidth()}

@@ -631,31 +631,36 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
                     role: "dialog",
                 },
             }}
-            sx={{
-                backgroundColor: "#161616",
-                padding: { xs: "8px", sm: "11px" },
-                boxSizing: "border-box",
-                width: "100%",
-                display: "grid",
-                gap: "11px",
-                gridTemplateColumns: {
-                    xs: "minmax(0, 1fr)",
-                    md: [
-                        isPanelBeside && "270px",
-                        "minmax(0, 1fr)",
-                        showControls && "minmax(0, 375px)",
-                    ]
-                        .filter(Boolean)
-                        .join(" "),
+            sx={[
+                {
+                    // The same frame as that of the gallery and the viewer.
+                    backgroundColor: "#f4f4f4",
+                    padding: { xs: "8px", sm: "11px" },
+                    boxSizing: "border-box",
+                    width: "100%",
+                    display: "grid",
+                    gap: "11px",
+                    gridTemplateColumns: {
+                        xs: "minmax(0, 1fr)",
+                        md: [
+                            isPanelBeside && "270px",
+                            "minmax(0, 1fr)",
+                            showControls && "minmax(0, 375px)",
+                        ]
+                            .filter(Boolean)
+                            .join(" "),
+                    },
+                    gridTemplateRows: {
+                        xs: showControls
+                            ? "minmax(0, 1fr) minmax(0, 45%)"
+                            : "minmax(0, 1fr)",
+                        md: "minmax(0, 1fr)",
+                    },
+                    zIndex: "var(--mui-zIndex-modal)",
                 },
-                gridTemplateRows: {
-                    xs: showControls
-                        ? "minmax(0, 1fr) minmax(0, 45%)"
-                        : "minmax(0, 1fr)",
-                    md: "minmax(0, 1fr)",
-                },
-                zIndex: "var(--mui-zIndex-modal)",
-            }}
+                (theme) =>
+                    theme.applyStyles("dark", { backgroundColor: "#161616" }),
+            ]}
             open
         >
             {isPanelBeside && (

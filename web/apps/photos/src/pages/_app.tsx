@@ -65,6 +65,7 @@ import type { AppProps } from "next/app";
 import { useRouter } from "next/router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import "ente-gallery/styles/photoswipe-light.css";
 import "ente-gallery/styles/photoswipe.css";
 import "../styles/global.css";
 
