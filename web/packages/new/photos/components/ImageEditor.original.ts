@@ -49,8 +49,14 @@ export const useOriginal = (
 export const editablePicture = async (file: EnteFile) => {
     const source = await downloadManager.renderableSourceURLs(file);
     switch (source.type) {
-        case "image":
-            return { url: source.imageURL, mimeType: source.mimeType };
+        case "image": {
+            // Safari shows HEIC as it is, but no browser can write it.
+            const mimeType =
+                source.mimeType == "image/heic"
+                    ? "image/jpeg"
+                    : source.mimeType;
+            return { url: source.imageURL, mimeType };
+        }
         case "livePhoto":
             return { url: await source.imageURL(), mimeType: "image/jpeg" };
         case "video":
