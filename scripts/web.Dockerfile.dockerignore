@@ -1,0 +1,9 @@
+# Only the sources: the folders of the Mac build are several GB.
+*
+!desktop/package.json
+!rust
+!web
+rust/target
+**/node_modules
+**/.next
+web/apps/*/out
