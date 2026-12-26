@@ -1,0 +1,12 @@
+version: "3"
+vars:
+  IMAGE: ente-web:local
+  COMMIT:
+    sh: git describe --always --dirty --exclude '*'
+tasks:
+  default: task build && task open
+  build: docker build --pull --label ente-fork={{.COMMIT}} -f scripts/web.Dockerfile -t {{.IMAGE}} .
+  test: docker build --target test --output type=cacheonly --progress plain -f scripts/web.Dockerfile .
+  open: docker run -d --rm --name ente-web -p 3000:3000 -e ENTE_API_ORIGIN=$(ssh pi docker exec ente-web printenv ENTE_API_ORIGIN) {{.IMAGE}} && open http://localhost:3000
+  stop: docker stop ente-web
+  deploy: bash scripts/deploy-web.sh
