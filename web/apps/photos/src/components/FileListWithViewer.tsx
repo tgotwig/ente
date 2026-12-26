@@ -1,5 +1,6 @@
 import type { RemotePullOpts } from "@/components/gallery";
 import { useEditInPlace } from "@/components/gallery/hooks/use-edit-in-place";
+import { usePhotoPicker } from "@/components/gallery/hooks/use-photo-picker";
 import { usePhotosNavigation } from "@/components/gallery/navigation/PhotosNavigationContext";
 import { downloadAndSaveFiles } from "@/services/save";
 import { uploadManager } from "@/services/upload-manager";
@@ -218,6 +219,7 @@ export const FileListWithViewer: React.FC<FileListWithViewerProps> = ({
     }, [enableImageEditing, showNotification]);
 
     const editInPlace = useEditInPlace({ onRemoteFilesPull, onRemotePull });
+    const { onPickPhotos, photoPicker } = usePhotoPicker();
 
     return (
         <Container>
@@ -292,9 +294,11 @@ export const FileListWithViewer: React.FC<FileListWithViewerProps> = ({
                 onDelete={handleDelete}
                 onSaveEditedImageCopy={handleSaveEditedImageCopy}
                 {...editInPlace}
+                onPickPhotos={onPickPhotos}
                 onAddFileToCollection={onAddFileToCollection}
                 activeCollectionID={activeCollectionID}
             />
+            {photoPicker}
         </Container>
     );
 };

@@ -22,6 +22,7 @@ import {
     Tab,
     Tabs,
     Typography,
+    useMediaQuery,
 } from "@mui/material";
 import type { MiniDialogAttributes } from "ente-base/components/MiniDialog";
 import {
@@ -62,20 +63,36 @@ import {
     editorIconButtonSx,
 } from "./ImageEditor.styles";
 
-import {
-    confirmRevertAttributes,
-    editablePicture,
-    useOriginal,
-} from "./ImageEditor.original";
+import { createLayersFile } from "../services/layers-file";
+import { confirmRevertAttributes, useOriginal } from "./ImageEditor.original";
 import {
     awaitLatestEditorRender,
-    editorPreviewSize,
-    renderEditorCanvas,
-    transformEditorCanvas,
     type EditorAdjustments,
     type EditorTransform,
 } from "./ImageEditor.render";
 import { ImageEditorFilters } from "./ImageEditorFilters";
+import { AddLayerMenu } from "./layers/AddLayerMenu";
+import {
+    defaultAdjustments,
+    hasLayers,
+    layerForPicture,
+    transformDocument,
+    type LayerPicture,
+} from "./layers/document";
+import { LayerMenu } from "./layers/LayerMenu";
+import { LayersPanel } from "./layers/LayersPanel";
+import { LayerStage, type LayerTool } from "./layers/LayerStage";
+import { openPhoto } from "./layers/open-photo";
+import {
+    pictureFromFile,
+    pictureFromPhoto,
+    releasePictures,
+} from "./layers/picture";
+import { LayerPreviewRenderer, renderDocument } from "./layers/render";
+import { checkerboardSx } from "./layers/styles";
+import { UndoControls } from "./layers/UndoControls";
+import { useLayerInput } from "./layers/use-layer-input";
+import { useLayers } from "./layers/use-layers";
 import { OriginalControls } from "./OriginalControls";
 
 export type ImageEditorOverlayProps = ModalVisibilityProps & {
@@ -86,19 +103,16 @@ export type ImageEditorOverlayProps = ModalVisibilityProps & {
         enteFile: EnteFile,
     ) => boolean;
     // Returns false if the edited file could not be saved right now.
-    onSaveInPlace?: (editedFile: File, file: EnteFile) => Promise<boolean>;
+    onSaveInPlace?: (
+        editedFile: File,
+        file: EnteFile,
+        layersFile: File | undefined,
+    ) => Promise<boolean>;
     onRevertToOriginal?: (file: EnteFile) => Promise<void>;
+    onPickPhotos?: () => Promise<EnteFile[]>;
 };
 
-const filterDefaultValues = {
-    brightness: 100,
-    contrast: 100,
-    blur: 0,
-    saturation: 100,
-    invert: false,
-};
-
-type OperationTab = "crop" | "transform" | "colors" | "filters";
+type OperationTab = "crop" | "transform" | "colors" | "filters" | "layers";
 
 interface CropBoxProps {
     x: number;
@@ -114,6 +128,7 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
     onSaveEditedCopy,
     onSaveInPlace,
     onRevertToOriginal,
+    onPickPhotos,
 }) => {
     const { showMiniDialog, onGenericError } = useBaseContext();
 
@@ -121,39 +136,32 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
     const [file, setFile] = useState(viewedFile);
     if (!open && file != viewedFile) setFile(viewedFile);
 
+    const editorRef = useRef<HTMLDivElement | null>(null);
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
-    const originalSizeCanvasRef = useRef<HTMLCanvasElement | null>(null);
     const parentRef = useRef<HTMLDivElement | null>(null);
 
-    const sourceImageRef = useRef<HTMLImageElement | null>(null);
-    const transformedRef = useRef(false);
+    const layers = useLayers();
+    const { document, selectedLayer } = layers;
+    const [renderer] = useState(() => new LayerPreviewRenderer());
     const loadRevisionRef = useRef(0);
     const actionBusyRef = useRef(false);
     const [editorBusy, setEditorBusy] = useState(false);
     const filterRenderRef = useRef<Promise<void>>(Promise.resolve());
     const filterRevisionRef = useRef(0);
-    const [selectedFilter, setSelectedFilter] = useState("None");
 
     const [fileURL, setFileURL] = useState<string | undefined>(undefined);
     const [mimeType, setMIMEType] = useState<string | undefined>(undefined);
 
-    const [currentRotationAngle, setCurrentRotationAngle] = useState(0);
-
     const [currentTab, setCurrentTab] = useState<OperationTab>("transform");
-
-    const [brightness, setBrightness] = useState(
-        filterDefaultValues.brightness,
+    const [layerTool, setLayerTool] = useState<LayerTool>({
+        type: "move",
+        brushSize: 60,
+        brushSoftness: 50,
+    });
+    const [addMenuAnchor, setAddMenuAnchor] = useState<HTMLElement | null>(
+        null,
     );
-    const [contrast, setContrast] = useState(filterDefaultValues.contrast);
-    const [blur, setBlur] = useState(filterDefaultValues.blur);
-    const [saturation, setSaturation] = useState(
-        filterDefaultValues.saturation,
-    );
-    const [invert, setInvert] = useState(filterDefaultValues.invert);
-
-    const [transformationPerformed, setTransformationPerformed] =
-        useState(false);
-    const [coloursAdjusted, setColoursAdjusted] = useState(false);
+    const isWide = useMediaQuery("(min-width: 1100px)");
 
     const [canvasLoading, setCanvasLoading] = useState(false);
 
@@ -288,20 +296,22 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
         });
     };
 
-    const adjustments: EditorAdjustments = {
-        preset: selectedFilter,
-        brightness,
-        contrast,
-        saturation,
-        blur,
-        invert,
-    };
+    const adjustments = selectedLayer?.adjustments ?? defaultAdjustments;
+
+    const setAdjustment =
+        <K extends keyof EditorAdjustments>(key: K) =>
+        (value: EditorAdjustments[K]) =>
+            layers.changeSelected(
+                { adjustments: { ...adjustments, [key]: value } },
+                key,
+            );
+
+    // JPEG has no transparency.
+    const background = mimeType == "image/jpeg" ? "#fff" : undefined;
 
     useEffect(() => {
         const canvas = canvasRef.current;
-        const image = sourceImageRef.current;
-        if (!open || !canvas || !image || !fileURL || transformedRef.current)
-            return;
+        if (!open || !canvas || !document) return;
         const revision = ++filterRevisionRef.current;
         const rendering = new Promise<void>((resolve, reject) => {
             requestAnimationFrame(() => {
@@ -309,57 +319,28 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
                     resolve();
                     return;
                 }
-                const bounds = canvas.getBoundingClientRect();
-                void renderEditorCanvas(canvas, image, adjustments, {
-                    blurScale:
-                        Math.min(canvas.width, canvas.height) /
-                        Math.max(1, Math.min(bounds.width, bounds.height)),
-                    isCurrent: () => revision === filterRevisionRef.current,
-                }).then(resolve, reject);
+                void renderer
+                    .render(canvas, document, {
+                        background,
+                        isCurrent: () => revision === filterRevisionRef.current,
+                    })
+                    .then(resolve, reject);
             });
         });
         filterRenderRef.current = rendering;
         void rendering.catch((e: unknown) => {
             if (!(e instanceof DOMException && e.name === "AbortError"))
-                log.error("Error applying filters", e);
+                log.error("Error rendering layers", e);
         });
-        setColoursAdjusted(
-            selectedFilter !== "None" ||
-                brightness !== filterDefaultValues.brightness ||
-                contrast !== filterDefaultValues.contrast ||
-                blur !== filterDefaultValues.blur ||
-                saturation !== filterDefaultValues.saturation ||
-                invert !== filterDefaultValues.invert,
-        );
         return () => {
             filterRevisionRef.current++;
         };
-    }, [
-        open,
-        brightness,
-        contrast,
-        blur,
-        saturation,
-        invert,
-        selectedFilter,
-        fileURL,
-    ]);
+    }, [open, document, background]);
 
     // Go back to the edited picture when there is something new to see in it.
     useEffect(() => {
         setShowOriginal(false);
-    }, [
-        open,
-        brightness,
-        contrast,
-        blur,
-        saturation,
-        invert,
-        selectedFilter,
-        currentTab,
-        canvasLoading,
-        editorBusy,
-    ]);
+    }, [open, document, currentTab, canvasLoading, editorBusy]);
 
     useEffect(() => {
         const canvas = canvasRef.current;
@@ -437,82 +418,15 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
         return () => observer.disconnect();
     }, [open, currentTab, canvasLoading, fileURL]);
 
-    const renderFullResolution = async (revision: number) => {
-        const image = sourceImageRef.current!;
-        const canvas = originalSizeCanvasRef.current!;
-        const bounds = canvasRef.current!.getBoundingClientRect();
-        canvas.width = image.width;
-        canvas.height = image.height;
-        await renderEditorCanvas(canvas, image, adjustments, {
-            blurScale:
-                Math.min(image.width, image.height) /
-                Math.max(1, Math.min(bounds.width, bounds.height)),
-            tiled: true,
-            isCurrent: () =>
-                revision === filterRevisionRef.current &&
-                sourceImageRef.current === image,
-        });
-    };
-
-    useEffect(() => {
-        if (currentRotationAngle >= 360 || currentRotationAngle <= -360) {
-            setCurrentRotationAngle(0);
-        }
-    }, [currentRotationAngle]);
-
-    const resetFilters = () => {
-        filterRevisionRef.current++;
-        transformedRef.current = false;
-        setSelectedFilter("None");
-        setBrightness(100);
-        setContrast(100);
-        setBlur(0);
-        setSaturation(100);
-        setInvert(false);
-    };
-
     const loadCanvas = async () => {
         const revision = ++loadRevisionRef.current;
         try {
-            if (
-                !canvasRef.current ||
-                !parentRef.current ||
-                !originalSizeCanvasRef.current
-            )
-                return;
             setCanvasLoading(true);
-            resetFilters();
-            setCurrentRotationAngle(0);
-            let sourceURL = fileURL;
-            if (!sourceURL) {
-                const picture = await editablePicture(file);
-                sourceURL = picture.url;
-                setMIMEType(picture.mimeType);
-            }
-            const image =
-                sourceImageRef.current?.src === sourceURL
-                    ? sourceImageRef.current
-                    : await new Promise<HTMLImageElement>((resolve, reject) => {
-                          const image = new Image();
-                          image.onload = () => resolve(image);
-                          image.onerror = reject;
-                          image.src = sourceURL;
-                      });
+            const photo = await openPhoto(file, onGenericError);
             if (revision !== loadRevisionRef.current) return;
-            sourceImageRef.current = image;
-            const size = editorPreviewSize(image.width, image.height);
-            const canvas = canvasRef.current;
-            canvas.width = size.width;
-            canvas.height = size.height;
-            const context = canvas.getContext("2d")!;
-            context.imageSmoothingEnabled =
-                size.width !== image.width || size.height !== image.height;
-            context.drawImage(image, 0, 0, size.width, size.height);
-            originalSizeCanvasRef.current.width =
-                originalSizeCanvasRef.current.height = 1;
-            setFileURL(sourceURL);
-            setTransformationPerformed(false);
-            setColoursAdjusted(false);
+            layers.load(photo.document);
+            setFileURL(photo.url);
+            setMIMEType(photo.mimeType);
             setStartX(0);
             setStartY(0);
             setIsDragging(false);
@@ -536,22 +450,21 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
     const handleClose = () => {
         loadRevisionRef.current++;
         filterRevisionRef.current++;
-        sourceImageRef.current = null;
+        layers.load(undefined);
+        renderer.clear();
+        releasePictures();
         setFileURL(undefined);
+        setLayerTool((tool) => ({ ...tool, type: "move" }));
         onClose();
     };
 
     const handleCloseWithConfirmation = () => {
-        if (transformationPerformed || coloursAdjusted) {
+        if (layers.hasChanges) {
             showMiniDialog(confirmEditorCloseDialogAttributes(handleClose));
         } else {
             handleClose();
         }
     };
-
-    if (!open) {
-        return <></>;
-    }
 
     const runEditorAction = async (action: () => Promise<void>) => {
         if (canvasLoading || actionBusyRef.current) return false;
@@ -570,30 +483,75 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
         }
     };
 
-    const handleTransform = (transform: EditorTransform) =>
+    const addPictures = <T,>(
+        sources: T[],
+        load: (source: T) => Promise<LayerPicture>,
+        fileName: (source: T) => string,
+    ) =>
         runEditorAction(async () => {
-            await awaitLatestEditorRender(() => filterRenderRef.current);
-            const revision = ++filterRevisionRef.current;
-            if (!transformedRef.current) await renderFullResolution(revision);
-            if (revision !== filterRevisionRef.current)
-                throw new DOMException("Transform cancelled", "AbortError");
-            transformEditorCanvas(canvasRef.current!, transform);
-            transformEditorCanvas(originalSizeCanvasRef.current!, transform);
-            transformedRef.current = true;
-            setTransformationPerformed(true);
-            setCurrentTab((tab) =>
-                tab === "colors" || tab === "filters" ? "transform" : tab,
-            );
+            try {
+                const pictures = await Promise.all(
+                    sources.map(async (source) => ({
+                        name: nameAndExtension(fileName(source))[0],
+                        picture: await load(source),
+                    })),
+                );
+                layers.add(
+                    pictures.map(({ picture, name }) =>
+                        layerForPicture(document!, picture, name),
+                    ),
+                );
+                setCurrentTab("layers");
+                setLayerTool((tool) => ({ ...tool, type: "move" }));
+            } catch (e) {
+                onGenericError(e);
+            }
+        });
+
+    const addFiles = (files: File[]) =>
+        void addPictures(files, pictureFromFile, ({ name }) => name);
+
+    const addFromEnte = async () =>
+        addPictures(await onPickPhotos!(), pictureFromPhoto, fileFileName);
+
+    const isBusy = canvasLoading || editorBusy;
+    const isLayersTab = currentTab == "layers" && !showOriginal;
+
+    const inputHandlers = useLayerInput({
+        editorRef,
+        disabled: !open || isBusy || !document,
+        layers,
+        canArrange: isLayersTab,
+        onAddFiles: addFiles,
+    });
+
+    if (!open) {
+        return <></>;
+    }
+
+    const handleTransform = (transform: EditorTransform) =>
+        runEditorAction(() => {
+            layers.change((document) => transformDocument(document, transform));
+            return Promise.resolve();
         });
 
     const getEditedFile = async () => {
+        const revision = loadRevisionRef.current;
+        const canvas = await renderDocument(document!, {
+            background,
+            isCurrent: () => revision === loadRevisionRef.current,
+        });
+        return canvasToFile(canvas, fileFileName(file), mimeType);
+    };
+
+    const getLayersFile = async () => {
+        if (!hasLayers(document!)) return undefined;
         await awaitLatestEditorRender(() => filterRenderRef.current);
-        if (!transformedRef.current)
-            await renderFullResolution(++filterRevisionRef.current);
-        return canvasToFile(
-            originalSizeCanvasRef.current!,
-            fileFileName(file),
-            mimeType,
+        const fileName = fileFileName(file);
+        return createLayersFile(
+            `${nameAndExtension(fileName)[0]}-layers.jpeg`,
+            document!,
+            await canvasToFile(canvasRef.current!, fileName, "image/jpeg"),
         );
     };
 
@@ -618,9 +576,10 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
 
     const saveInPlace = () =>
         runEditorAction(async () => {
-            const editedFile = await getEditedFile();
             try {
-                if (await onSaveInPlace!(withNameOf(file, editedFile), file))
+                const editedFile = withNameOf(file, await getEditedFile());
+                const layersFile = await getLayersFile();
+                if (await onSaveInPlace!(editedFile, file, layersFile))
                     handleClose();
             } catch (e) {
                 onGenericError(e);
@@ -629,7 +588,7 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
 
     const handleRevert = () => {
         if (!original) {
-            void loadCanvas();
+            layers.reset();
             return;
         }
         showMiniDialog(
@@ -640,8 +599,7 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
         );
     };
 
-    const hasUnsavedEdits = transformationPerformed || coloursAdjusted;
-    const isBusy = canvasLoading || editorBusy;
+    const hasUnsavedEdits = layers.hasChanges;
     const shownOriginalURL = original ? originalPictureURL : fileURL;
 
     const menuProps = {
@@ -651,8 +609,20 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
         setCurrentTab,
     };
 
+    const hasManyLayers = !!document && document.layers.length > 1;
+    const isPanelBeside =
+        isWide && showControls && (hasManyLayers || currentTab == "layers");
+    const layersPanel = document && (
+        <LayersPanel
+            {...{ document, layers }}
+            onAddLayer={(event) => setAddMenuAnchor(event.currentTarget)}
+        />
+    );
+
     return (
         <Backdrop
+            ref={editorRef}
+            {...inputHandlers}
             slotProps={{
                 root: {
                     "aria-hidden": false,
@@ -670,9 +640,13 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
                 gap: "11px",
                 gridTemplateColumns: {
                     xs: "minmax(0, 1fr)",
-                    md: showControls
-                        ? "minmax(0, 1fr) minmax(0, 375px)"
-                        : "minmax(0, 1fr)",
+                    md: [
+                        isPanelBeside && "270px",
+                        "minmax(0, 1fr)",
+                        showControls && "minmax(0, 375px)",
+                    ]
+                        .filter(Boolean)
+                        .join(" "),
                 },
                 gridTemplateRows: {
                     xs: showControls
@@ -684,6 +658,27 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
             }}
             open
         >
+            {isPanelBeside && (
+                <Box
+                    component="aside"
+                    inert={isBusy}
+                    sx={[
+                        editorControlsSx,
+                        {
+                            display: "flex",
+                            flexDirection: "column",
+                            height: "100%",
+                            minHeight: 0,
+                            p: 2,
+                            pt: `calc(16px + ${windowButtonsHeight})`,
+                            boxSizing: "border-box",
+                            borderRadius: "20px",
+                        },
+                    ]}
+                >
+                    {layersPanel}
+                </Box>
+            )}
             <Box
                 sx={{
                     position: "relative",
@@ -716,12 +711,14 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
                     </IconButton>
                 )}
                 {onSaveInPlace && (
-                    <Box
+                    <Stack
+                        direction="row"
                         sx={{
                             flexShrink: 0,
+                            justifyContent: "space-between",
                             mb: 1.5,
-                            // Keep a distance to the window buttons of the Mac app.
-                            mt: "max(0px, env(titlebar-area-height, 0px) - 20px)",
+                            mt: windowButtonsHeight,
+                            pr: showControls ? 0 : 6,
                         }}
                     >
                         <OriginalControls
@@ -731,7 +728,8 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
                             canRevert={!!original || hasUnsavedEdits}
                             onRevert={handleRevert}
                         />
-                    </Box>
+                        <UndoControls layers={layers} disabled={isBusy} />
+                    </Stack>
                 )}
                 <Stack
                     direction="row"
@@ -793,6 +791,7 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
                             <canvas
                                 ref={canvasRef}
                                 style={{
+                                    ...(!background && checkerboardSx),
                                     objectFit: "contain",
                                     maxWidth: "calc(100% - 16px)",
                                     maxHeight: "calc(100% - 16px)",
@@ -807,11 +806,12 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
                                         : "visible",
                                 }}
                             />
-                            <canvas
-                                ref={originalSizeCanvasRef}
-                                style={{ display: "none" }}
-                            />
-
+                            {isLayersTab && hasManyLayers && !isBusy && (
+                                <LayerStage
+                                    {...{ canvasRef, document, layers }}
+                                    tool={layerTool}
+                                />
+                            )}
                             {currentTab == "crop" && !showOriginal && (
                                 <FreehandCropRegion
                                     cropBox={cropBox}
@@ -861,7 +861,7 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
                             title={t("reset")}
                             sx={editorIconButtonSx}
                             disabled={canvasLoading || editorBusy}
-                            onClick={() => void loadCanvas()}
+                            onClick={layers.reset}
                         >
                             <RestartAltIcon />
                         </IconButton>
@@ -880,7 +880,7 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
                         sx={{
                             width: "100%",
                             "& .MuiTab-root": {
-                                flex: 1,
+                                flex: "1 1 auto",
                                 minWidth: 0,
                                 px: 0.5,
                                 textTransform: "none",
@@ -889,11 +889,6 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
                         value={currentTab}
                         onChange={(_, value: OperationTab) => {
                             if (canvasLoading || actionBusyRef.current) return;
-                            if (
-                                transformedRef.current &&
-                                (value === "colors" || value === "filters")
-                            )
-                                return;
                             setCurrentTab(value);
                         }}
                     >
@@ -910,20 +905,17 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
                         <Tab
                             label={t("colors")}
                             value="colors"
-                            disabled={
-                                canvasLoading ||
-                                editorBusy ||
-                                transformationPerformed
-                            }
+                            disabled={canvasLoading || editorBusy}
                         />
                         <Tab
                             label={t("filters")}
                             value="filters"
-                            disabled={
-                                canvasLoading ||
-                                editorBusy ||
-                                transformationPerformed
-                            }
+                            disabled={canvasLoading || editorBusy}
+                        />
+                        <Tab
+                            label={t("layers")}
+                            value="layers"
+                            disabled={canvasLoading || editorBusy}
                         />
                     </Tabs>
                 </Stack>
@@ -946,35 +938,49 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
                     {currentTab == "transform" && (
                         <TransformMenu {...menuProps} />
                     )}
+                    {(currentTab == "colors" || currentTab == "filters") &&
+                        hasManyLayers && (
+                            <Typography
+                                noWrap
+                                sx={{ mb: 1.5, color: "text.muted" }}
+                            >
+                                {t("changes_layer", {
+                                    name: selectedLayer?.name,
+                                })}
+                            </Typography>
+                        )}
                     {currentTab == "filters" && (
                         <ImageEditorFilters
-                            fileURL={fileURL}
-                            selected={selectedFilter}
-                            adjustments={{
-                                brightness,
-                                contrast,
-                                saturation,
-                                blur,
-                                invert,
-                            }}
+                            fileURL={selectedLayer?.picture.url}
+                            selected={adjustments.preset}
+                            adjustments={adjustments}
                             previewCanvasRef={canvasRef}
                             disabled={canvasLoading || editorBusy}
-                            onSelect={setSelectedFilter}
+                            onSelect={setAdjustment("preset")}
                         />
                     )}
                     {currentTab == "colors" && (
                         <ColoursMenu
-                            brightness={brightness}
-                            contrast={contrast}
-                            saturation={saturation}
-                            blur={blur}
-                            invert={invert}
-                            setBrightness={setBrightness}
-                            setContrast={setContrast}
-                            setSaturation={setSaturation}
-                            setBlur={setBlur}
-                            setInvert={setInvert}
+                            {...adjustments}
+                            setBrightness={setAdjustment("brightness")}
+                            setContrast={setAdjustment("contrast")}
+                            setSaturation={setAdjustment("saturation")}
+                            setBlur={setAdjustment("blur")}
+                            setInvert={setAdjustment("invert")}
                         />
+                    )}
+                    {currentTab == "layers" && document && (
+                        <Stack spacing={2.5}>
+                            {!isPanelBeside && layersPanel}
+                            <LayerMenu
+                                {...{ document, layers }}
+                                tool={layerTool}
+                                onChangeTool={setLayerTool}
+                                onAddLayer={(event) =>
+                                    setAddMenuAnchor(event.currentTarget)
+                                }
+                            />
+                        </Stack>
                     )}
                 </Box>
                 <Stack spacing={1} sx={{ pt: 2, flexShrink: 0 }}>
@@ -1016,9 +1022,18 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
                     </Button>
                 </Stack>
             </Box>
+            <AddLayerMenu
+                anchorEl={addMenuAnchor}
+                onClose={() => setAddMenuAnchor(null)}
+                onAddFiles={addFiles}
+                onAddFromEnte={onPickPhotos && addFromEnte}
+            />
         </Backdrop>
     );
 };
+
+// The window buttons of the Mac app lie on top of the page.
+const windowButtonsHeight = "max(0px, env(titlebar-area-height, 0px) - 20px)";
 
 const confirmEditorCloseDialogAttributes = (
     onConfirm: () => void,
@@ -1033,9 +1048,6 @@ const canvasToFile = async (
     originalFileName: string,
     originalMIMEType?: string,
 ): Promise<File> => {
-    const image = new Image();
-    image.src = canvas.toDataURL();
-
     // PNG is guaranteed; preserve JPEG or WebP when possible.
     let [mimeType, extension] = ["image/png", "png"];
     switch (originalMIMEType) {
