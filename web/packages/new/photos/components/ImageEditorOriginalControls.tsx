@@ -48,7 +48,16 @@ export const OriginalControls: React.FC<OriginalControlsProps> = ({
     };
 
     return (
-        <Stack direction="row" spacing={1} sx={{ flexShrink: 0, mb: 1.5 }}>
+        <Stack
+            direction="row"
+            spacing={1}
+            sx={{
+                flexShrink: 0,
+                mb: 1.5,
+                // Keep a distance to the window buttons of the Mac app.
+                mt: "max(0px, env(titlebar-area-height, 0px) - 20px)",
+            }}
+        >
             <IconButton
                 aria-label={t("show_original")}
                 aria-pressed={isShown}
