@@ -1,6 +1,9 @@
 import type { RemotePullOpts } from "@/components/gallery";
 import { uploadManager } from "@/services/upload-manager";
 import { useBaseContext } from "ente-base/context";
+import log from "ente-base/log";
+import { copyExif } from "ente-gallery/services/copy-exif";
+import { downloadManager } from "ente-gallery/services/download";
 import type { EnteFile } from "ente-media/file";
 import {
     revertToOriginal,
@@ -52,9 +55,9 @@ export const useEditInPlace = ({
             }
             await saveEditInPlace(file, {
                 pullFiles,
-                uploadEdit: (collection, editedFrom) =>
+                uploadEdit: async (collection, editedFrom) =>
                     uploadManager.uploadEditedVersion(
-                        editedFile,
+                        await withExifOf(file, editedFile),
                         collection,
                         editedFrom,
                     ),
@@ -75,4 +78,16 @@ export const useEditInPlace = ({
     );
 
     return { onSaveInPlace, onRevertToOriginal };
+};
+
+// The camera data is nice to have, so an edit is also saved without it.
+const withExifOf = async (file: EnteFile, editedFile: File) => {
+    try {
+        const source = await downloadManager.renderableSourceURLs(file);
+        if (source.type == "video") return editedFile;
+        return await copyExif(source.originalImageBlob, editedFile);
+    } catch (e) {
+        log.error("Could not copy the Exif data to an edited photo", e);
+        return editedFile;
+    }
 };
