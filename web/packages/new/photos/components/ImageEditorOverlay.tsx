@@ -21,6 +21,7 @@ import {
     styled,
     Tab,
     Tabs,
+    Typography,
 } from "@mui/material";
 import type { MiniDialogAttributes } from "ente-base/components/MiniDialog";
 import {
@@ -43,6 +44,7 @@ import { saveAsFileAndRevokeObjectURL } from "ente-base/utils/web";
 import type { Collection } from "ente-media/collection";
 import type { EnteFile } from "ente-media/file";
 import { fileFileName } from "ente-media/file-metadata";
+import { FileType } from "ente-media/file-type";
 import { t } from "i18next";
 import React, {
     forwardRef,
@@ -969,6 +971,14 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
                     )}
                 </Box>
                 <Stack spacing={1} sx={{ pt: 2, flexShrink: 0 }}>
+                    {file.metadata.fileType == FileType.livePhoto && (
+                        <Typography
+                            variant="small"
+                            sx={{ color: "text.muted", textAlign: "center" }}
+                        >
+                            {t("edited_live_photo_hint")}
+                        </Typography>
+                    )}
                     {onSaveInPlace && (
                         <Button
                             sx={editorActionSx(true)}

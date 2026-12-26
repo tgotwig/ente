@@ -1150,6 +1150,7 @@
     "revert_to_original": "Revert to original",
     "revert_to_original_message": "This removes all edits from the photo. The edited version stays in the trash for 30 days.",
     "show_original": "Show original",
+    "edited_live_photo_hint": "The edited version is a still photo. The movement stays in the original.",
     "colors": "Colors",
     "filters": "Filters",
     "invert_colors": "Invert colors",

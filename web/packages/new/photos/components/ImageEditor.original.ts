@@ -48,7 +48,12 @@ export const useOriginal = (
 // the edited picture in.
 export const editablePicture = async (file: EnteFile) => {
     const source = await downloadManager.renderableSourceURLs(file);
-    if (source.type != "image")
-        throw new Error("Image editor invoked for non-image file");
-    return { url: source.imageURL, mimeType: source.mimeType };
+    switch (source.type) {
+        case "image":
+            return { url: source.imageURL, mimeType: source.mimeType };
+        case "livePhoto":
+            return { url: await source.imageURL(), mimeType: "image/jpeg" };
+        case "video":
+            throw new Error("Image editor invoked for non-image file");
+    }
 };

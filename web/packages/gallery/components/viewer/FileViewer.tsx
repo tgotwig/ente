@@ -2085,7 +2085,8 @@ const Shortcut: React.FC<ShortcutProps> = ({ action, shortcut }) => (
 );
 
 const fileIsEditableImage = (file: EnteFile) => {
-    if (file.metadata.fileType !== FileType.image) return false;
+    // Editing a live photo edits its picture, the result is a still photo.
+    if (file.metadata.fileType === FileType.video) return false;
 
     const extension = lowercaseExtension(fileFileName(file));
     let isRenderable = true;
