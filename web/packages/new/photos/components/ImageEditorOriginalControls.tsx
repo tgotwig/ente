@@ -27,24 +27,27 @@ export const OriginalControls: React.FC<OriginalControlsProps> = ({
         undefined,
     );
 
-    const handlePress = () => {
+    const handlePress = (event: React.PointerEvent) => {
+        if (event.button) return;
         pressRef.current = { time: Date.now(), wasShown: isShown };
         setIsShown(true);
     };
 
-    const handleLeave = () => {
+    const handleRelease = () => {
+        if (!pressRef.current) return;
+        const { time, wasShown } = pressRef.current;
+        pressRef.current = undefined;
+        setIsShown(!wasShown && Date.now() - time < holdDurationMs);
+    };
+
+    const handleCancel = () => {
         if (pressRef.current) setIsShown(false);
         pressRef.current = undefined;
     };
 
-    // Clicks from the keyboard come without a press.
-    const handleClick = () => {
-        const { time, wasShown } = pressRef.current ?? {
-            time: Date.now(),
-            wasShown: isShown,
-        };
-        pressRef.current = undefined;
-        setIsShown(!wasShown && Date.now() - time < holdDurationMs);
+    const handleClick = (event: React.MouseEvent) => {
+        const isFromKeyboard = !event.detail;
+        if (isFromKeyboard) setIsShown(!isShown);
     };
 
     return (
@@ -72,7 +75,9 @@ export const OriginalControls: React.FC<OriginalControlsProps> = ({
                     },
                 ]}
                 onPointerDown={handlePress}
-                onPointerLeave={handleLeave}
+                onPointerUp={handleRelease}
+                onPointerLeave={handleCancel}
+                onPointerCancel={handleCancel}
                 onClick={handleClick}
             >
                 <CompareIcon />
