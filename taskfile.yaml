@@ -10,3 +10,4 @@ tasks:
   open: docker run -d --rm --name ente-web -p 3000:3000 -e ENTE_API_ORIGIN=$(ssh pi docker exec ente-web printenv ENTE_API_ORIGIN) {{.IMAGE}} && open http://localhost:3000
   stop: docker stop ente-web
   deploy: bash scripts/deploy-web.sh
+  deploy-mac: bash scripts/deploy-mac.sh
