@@ -44,7 +44,7 @@ export const useEditInPlace = ({
     }, [onGenericError, onRemotePull, pullFiles]);
 
     const onSaveInPlace = useCallback(
-        async (editedFile: File, file: EnteFile) => {
+        async (editedFile: File, file: EnteFile, layersFile?: File) => {
             if (uploadManager.isUploadInProgress()) {
                 showNotification({
                     color: "critical",
@@ -61,6 +61,14 @@ export const useEditInPlace = ({
                         collection,
                         editedFrom,
                     ),
+                uploadLayers:
+                    layersFile &&
+                    ((collection, editedFrom) =>
+                        uploadManager.uploadEditedVersion(
+                            layersFile,
+                            collection,
+                            editedFrom,
+                        )),
                 onLateError: onGenericError,
             });
             await pullChange();

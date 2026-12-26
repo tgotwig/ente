@@ -84,6 +84,9 @@ export interface FilePublicMagicMetadataData {
     // Set on photos that were edited in place: the ID of the untouched
     // original, which is kept in the hidden "Originals" album.
     originalFileID?: number;
+    // Set on photos that were edited with layers: the ID of the file with these
+    // layers, which is kept next to the original.
+    layersFileID?: number;
 }
 
 export const FilePublicMagicMetadataData = z.looseObject({
@@ -105,6 +108,7 @@ export const FilePublicMagicMetadataData = z.looseObject({
     long: z.number().nullish().transform(nullToUndefined),
     sv: z.number().nullish().transform(nullToUndefined),
     originalFileID: z.number().nullish().transform(nullToUndefined),
+    layersFileID: z.number().nullish().transform(nullToUndefined),
 });
 
 export const metadataHash = (metadata: FileMetadata) => {

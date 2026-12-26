@@ -10,13 +10,15 @@ export interface EditedFrom {
     // The file whose place the edited version takes.
     file: EnteFile;
     // The untouched original, which is the same file unless it is an edit too.
-    originalFileID: number;
+    originalFileID?: number;
+    // The file with the layers of the edited version, if it has some.
+    layersFileID?: number;
 }
 
 // Give an edited version the attributes of the file whose place it takes, so
 // that it shows up at the same position with the same date, place and caption.
 export const inheritFileAttributes = (
-    { file, originalFileID }: EditedFrom,
+    { file, originalFileID, layersFileID }: EditedFrom,
     metadata: FileMetadata,
     publicMagicMetadata: FilePublicMagicMetadataData,
 ) => {
@@ -46,5 +48,6 @@ export const inheritFileAttributes = (
         cameraMake,
         cameraModel,
         originalFileID,
+        layersFileID,
     } satisfies FilePublicMagicMetadataData);
 };

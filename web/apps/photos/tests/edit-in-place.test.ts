@@ -1,3 +1,4 @@
+import type { EditedFrom } from "ente-gallery/services/upload/edited-file";
 import type { Collection } from "ente-media/collection";
 import type { EnteFile } from "ente-media/file";
 import {
@@ -9,6 +10,7 @@ import {
     moveToTrashWithOriginals,
     restoreToCollectionWithOriginals,
     revertToOriginal,
+    savedLayersFile,
     savedOriginalFile,
     saveEditInPlace,
 } from "ente-new/photos/services/edit-in-place";
@@ -217,21 +219,33 @@ const recordPulls = (...fileIDs: number[]) => {
     return pulls;
 };
 
+const upload = (
+    { id: collectionID }: Collection,
+    { file, originalFileID, layersFileID }: EditedFrom,
+) => {
+    const uploaded = photo(nextFileID++, collectionID, {
+        caption: file.pubMagicMetadata?.data.caption,
+        originalFileID,
+        layersFileID,
+    });
+    library.files.push(uploaded);
+    return Promise.resolve(uploaded);
+};
+
 const edit = async (file: EnteFile) => {
-    const id = nextFileID++;
+    await saveEditInPlace(file, { pullFiles, uploadEdit: upload, onLateError });
+    return currentFile(nextFileID - 1);
+};
+
+const editWithLayers = async (file: EnteFile) => {
     await saveEditInPlace(file, {
         pullFiles,
-        uploadEdit: ({ id: collectionID }, { file, originalFileID }) => {
-            const edited = photo(id, collectionID, {
-                caption: file.pubMagicMetadata?.data.caption,
-                originalFileID,
-            });
-            library.files.push(edited);
-            return Promise.resolve(edited);
-        },
+        uploadEdit: upload,
+        uploadLayers: upload,
         onLateError,
     });
-    return currentFile(id);
+    const edited = currentFile(nextFileID - 1);
+    return { edited, layers: (await savedLayersFile(edited))! };
 };
 
 beforeEach(() => {
@@ -362,6 +376,70 @@ describe("saving an edit in place", () => {
         expect(albumsOf(edited.id)).toEqual(["Camera"]);
         expect(albumsOf(100)).toEqual(["Camera"]);
         expect(trashedIDs()).toEqual([]);
+    });
+});
+
+describe("an edit with layers", () => {
+    test("keeps them next to the original", async () => {
+        const { edited, layers } = await editWithLayers(currentFile(100));
+
+        expect(albumsOf(edited.id)).toEqual(["Camera"]);
+        expect(albumsOf(layers.id)).toEqual(["Originals"]);
+        expect(albumsOf(100)).toEqual(["Originals"]);
+        expect(trashedIDs()).toEqual([]);
+    });
+
+    test("replaces the layers of the one before", async () => {
+        const first = await editWithLayers(currentFile(100));
+        const second = await editWithLayers(first.edited);
+
+        expect(albumsOf(second.layers.id)).toEqual(["Originals"]);
+        expect(albumsOf(100)).toEqual(["Originals"]);
+        expect(trashedIDs()).toEqual([first.layers.id, first.edited.id]);
+    });
+
+    test("can become one without layers", async () => {
+        const first = await editWithLayers(currentFile(100));
+        const second = await edit(first.edited);
+
+        expect(await savedLayersFile(second)).toBeUndefined();
+        expect(albumsOf(100)).toEqual(["Originals"]);
+        expect(trashedIDs()).toEqual([first.layers.id, first.edited.id]);
+    });
+
+    test("leaves no layers behind if the upload fails", async () => {
+        await expect(
+            saveEditInPlace(currentFile(100), {
+                pullFiles,
+                uploadEdit: () => Promise.reject(new Error("offline")),
+                uploadLayers: upload,
+                onLateError,
+            }),
+        ).rejects.toThrow("offline");
+
+        expect(albumsOf(100)).toEqual(["Camera"]);
+        expect(trashedIDs()).toEqual([200]);
+    });
+
+    test("takes them along when it is reverted", async () => {
+        const { edited, layers } = await editWithLayers(currentFile(100));
+
+        await revertToOriginal(edited, pullFiles);
+
+        expect(albumsOf(100)).toEqual(["Camera"]);
+        expect(trashedIDs()).toEqual([layers.id, edited.id]);
+    });
+
+    test("takes them along to the trash and back", async () => {
+        const { edited, layers } = await editWithLayers(currentFile(100));
+
+        await moveToTrashWithOriginals([edited]);
+        expect(trashedIDs()).toEqual([100, layers.id, edited.id]);
+
+        await restoreToCollectionWithOriginals(favorites, library.trash);
+        expect(albumsOf(edited.id)).toEqual(["Favorites"]);
+        expect(albumsOf(layers.id)).toEqual(["Originals"]);
+        expect(albumsOf(100)).toEqual(["Originals"]);
     });
 });
 

@@ -18,7 +18,7 @@ const inherit = (file: Pick<EnteFile, "metadata" | "pubMagicMetadata">) => {
     };
     const publicMagicMetadata: FilePublicMagicMetadataData = { w: 30, h: 20 };
     inheritFileAttributes(
-        { file: file as EnteFile, originalFileID: 7 },
+        { file: file as EnteFile, originalFileID: 7, layersFileID: 8 },
         metadata,
         publicMagicMetadata,
     );
@@ -71,6 +71,7 @@ test("an edited version keeps the attributes of its file", () => {
         cameraMake: "Apple",
         cameraModel: "iPhone",
         originalFileID: 7,
+        layersFileID: 8,
     });
 });
 

@@ -9,6 +9,9 @@
 //     edit again   1st edit -> trash        2nd edit -> albums
 //     revert       2nd edit -> trash        original -> albums
 //
+// If an edit has layers, they are in a file of their own next to the original. It
+// goes to the trash together with the edit.
+//
 // Changes arrive album by album. A viewer that finds neither of two versions for
 // a moment moves on to another photo, so the old one only goes after both have
 // been pulled.
@@ -86,6 +89,11 @@ interface SaveEditInPlaceOpts {
         collection: Collection,
         editedFrom: EditedFrom,
     ) => Promise<EnteFile>;
+    // Only for edits with layers.
+    uploadLayers?: (
+        collection: Collection,
+        editedFrom: EditedFrom,
+    ) => Promise<EnteFile>;
     onLateError: (e: unknown) => void;
 }
 
@@ -96,7 +104,7 @@ interface SaveEditInPlaceOpts {
 // might still be visible next to it.
 export const saveEditInPlace = async (
     file: EnteFile,
-    { pullFiles, uploadEdit, onLateError }: SaveEditInPlaceOpts,
+    { pullFiles, uploadEdit, uploadLayers, onLateError }: SaveEditInPlaceOpts,
 ) => {
     // The viewer does not pull after each change, e.g. after adding a favorite.
     await pullFiles();
@@ -119,15 +127,24 @@ export const saveEditInPlace = async (
 
     // An edit whose original is gone is the best version left, so keep it.
     const original = await savedOriginalFile(file);
-    const originalsAlbum = original
-        ? undefined
-        : await getOrCreateOriginalsAlbum();
+    const originalsAlbum =
+        original && !uploadLayers
+            ? undefined
+            : await getOrCreateOriginalsAlbum();
 
-    const edit = await uploadEdit(target.collection, {
-        file: target.file,
-        originalFileID: (original ?? file).id,
-    });
+    const uploads: EnteFile[] = [];
     try {
+        let layers: EnteFile | undefined;
+        if (uploadLayers && originalsAlbum) {
+            layers = await uploadLayers(originalsAlbum, { file: target.file });
+            uploads.push(layers);
+        }
+        const edit = await uploadEdit(target.collection, {
+            file: target.file,
+            originalFileID: (original ?? file).id,
+            layersFileID: layers?.id,
+        });
+        uploads.push(edit);
         for (const { collection } of [...own, ...replaceable]) {
             if (collection.id != edit.collectionID) {
                 await addToCollection(collection, [edit]);
@@ -139,7 +156,7 @@ export const saveEditInPlace = async (
         await pullFiles();
     } catch (e) {
         try {
-            await moveToTrash([edit]);
+            if (uploads.length) await moveToTrash(uploads);
         } catch (e) {
             log.error("Could not remove an incomplete edit", e);
         }
@@ -147,7 +164,7 @@ export const saveEditInPlace = async (
     }
 
     try {
-        if (originalsAlbum) {
+        if (!original && originalsAlbum) {
             for (const { collection, file } of own) {
                 await moveFromCollection(collection.id, originalsAlbum, [file]);
             }
@@ -156,7 +173,7 @@ export const saveEditInPlace = async (
             }
         } else {
             // This takes it out of all albums, also out of those of others.
-            await moveToTrash([target.file]);
+            await moveToTrashWithHidden([target.file], ["layersFileID"]);
         }
     } catch (e) {
         onLateError(e);
@@ -166,15 +183,20 @@ export const saveEditInPlace = async (
 // The untouched original of a file that was edited in place, if it still exists.
 export const savedOriginalFile = async (
     file: EnteFile,
-): Promise<EnteFile | undefined> => {
-    const originalFileID = file.pubMagicMetadata?.data.originalFileID;
-    if (!originalFileID) return undefined;
-    return (
-        (await savedCollectionFiles()).find(({ id }) => id == originalFileID) ??
-        (await savedTrashItems()).find(({ file }) => file.id == originalFileID)
-            ?.file
-    );
-};
+): Promise<EnteFile | undefined> =>
+    savedFile(file.pubMagicMetadata?.data.originalFileID);
+
+// The file with the layers of a file that was edited in place, if it has some.
+export const savedLayersFile = async (
+    file: EnteFile,
+): Promise<EnteFile | undefined> =>
+    savedFile(file.pubMagicMetadata?.data.layersFileID);
+
+const savedFile = async (fileID: number | undefined) =>
+    fileID
+        ? ((await savedCollectionFiles()).find(({ id }) => id == fileID) ??
+          (await savedTrashItems()).find(({ file }) => file.id == fileID)?.file)
+        : undefined;
 
 // Put the untouched original of an edited file back in the place of the file.
 //
@@ -228,7 +250,7 @@ export const revertToOriginal = async (
     }
 
     await pullFiles();
-    await moveToTrash([target.file]);
+    await moveToTrashWithHidden([target.file], ["layersFileID"]);
 };
 
 // Carry over what was changed on an edited version after it was saved.
@@ -279,17 +301,29 @@ const keepLaterChanges = async (file: EnteFile, original: EnteFile) => {
     }
 };
 
-const originalFileIDs = (files: EnteFile[]) =>
+type HiddenFileKey = "originalFileID" | "layersFileID";
+
+const allHiddenFileKeys: HiddenFileKey[] = ["originalFileID", "layersFileID"];
+
+// The IDs of the hidden files that belong to edited photos.
+const hiddenFileIDs = (files: EnteFile[], keys = allHiddenFileKeys) =>
     new Set(
-        files.flatMap(
-            (file) => file.pubMagicMetadata?.data.originalFileID ?? [],
+        files.flatMap(({ pubMagicMetadata }) =>
+            keys.flatMap((key) => pubMagicMetadata?.data[key] ?? []),
         ),
     );
 
-// Move files to the trash, together with the hidden originals of edited photos.
-export const moveToTrashWithOriginals = async (files: EnteFile[]) => {
-    const originalIDs = originalFileIDs(files);
-    if (!originalIDs.size) return moveToTrash(files);
+// Move files to the trash, together with the hidden originals and layers of
+// edited photos.
+export const moveToTrashWithOriginals = (files: EnteFile[]) =>
+    moveToTrashWithHidden(files, allHiddenFileKeys);
+
+const moveToTrashWithHidden = async (
+    files: EnteFile[],
+    keys: HiddenFileKey[],
+) => {
+    const hiddenIDs = hiddenFileIDs(files, keys);
+    if (!hiddenIDs.size) return moveToTrash(files);
 
     const fileIDs = new Set(files.map(({ id }) => id));
     const hiddenCollectionIDs = new Set(
@@ -298,14 +332,14 @@ export const moveToTrashWithOriginals = async (files: EnteFile[]) => {
             .map(({ id }) => id),
     );
     const collectionFiles = await savedCollectionFiles();
-    const stillNeededIDs = originalFileIDs(
+    const stillNeededIDs = hiddenFileIDs(
         collectionFiles.filter(({ id }) => !fileIDs.has(id)),
     );
-    const originals = new Map(
+    const hiddenFiles = new Map(
         collectionFiles
             .filter(
                 ({ id, collectionID }) =>
-                    originalIDs.has(id) &&
+                    hiddenIDs.has(id) &&
                     !fileIDs.has(id) &&
                     !stillNeededIDs.has(id) &&
                     hiddenCollectionIDs.has(collectionID),
@@ -313,7 +347,7 @@ export const moveToTrashWithOriginals = async (files: EnteFile[]) => {
             .map((file) => [file.id, file]),
     );
 
-    return moveToTrash([...files, ...originals.values()]);
+    return moveToTrash([...files, ...hiddenFiles.values()]);
 };
 
 // The way back from moveToTrashWithOriginals.
@@ -321,18 +355,21 @@ export const restoreToCollectionWithOriginals = async (
     collection: Collection,
     files: EnteFile[],
 ) => {
-    const originalIDs = originalFileIDs(files);
-    const originals = originalIDs.size
+    const hiddenIDs = hiddenFileIDs(files);
+    const hiddenFiles = hiddenIDs.size
         ? (await savedTrashItems())
               .map(({ file }) => file)
-              .filter(({ id }) => originalIDs.has(id))
+              .filter(({ id }) => hiddenIDs.has(id))
         : [];
-    if (originals.length) {
-        await restoreToCollection(await getOrCreateOriginalsAlbum(), originals);
+    if (hiddenFiles.length) {
+        await restoreToCollection(
+            await getOrCreateOriginalsAlbum(),
+            hiddenFiles,
+        );
     }
 
     await restoreToCollection(
         collection,
-        files.filter(({ id }) => !originalIDs.has(id)),
+        files.filter(({ id }) => !hiddenIDs.has(id)),
     );
 };
