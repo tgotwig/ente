@@ -9,8 +9,8 @@
 //     edit again   1st edit -> trash        2nd edit -> albums
 //     revert       2nd edit -> trash        original -> albums
 //
-// If an edit has layers, they are in a file of their own next to the original. It
-// goes to the trash together with the edit.
+// What was done in an edit is in a file of its own next to the original, so that
+// all of it can still be changed. It goes to the trash together with the edit.
 //
 // Changes arrive album by album. A viewer that finds neither of two versions for
 // a moment moves on to another photo, so the old one only goes after both have
@@ -89,8 +89,7 @@ interface SaveEditInPlaceOpts {
         collection: Collection,
         editedFrom: EditedFrom,
     ) => Promise<EnteFile>;
-    // Only for edits with layers.
-    uploadLayers?: (
+    uploadLayers: (
         collection: Collection,
         editedFrom: EditedFrom,
     ) => Promise<EnteFile>;
@@ -127,22 +126,18 @@ export const saveEditInPlace = async (
 
     // An edit whose original is gone is the best version left, so keep it.
     const original = await savedOriginalFile(file);
-    const originalsAlbum =
-        original && !uploadLayers
-            ? undefined
-            : await getOrCreateOriginalsAlbum();
+    const originalsAlbum = await getOrCreateOriginalsAlbum();
 
     const uploads: EnteFile[] = [];
     try {
-        let layers: EnteFile | undefined;
-        if (uploadLayers && originalsAlbum) {
-            layers = await uploadLayers(originalsAlbum, { file: target.file });
-            uploads.push(layers);
-        }
+        const layers = await uploadLayers(originalsAlbum, {
+            file: target.file,
+        });
+        uploads.push(layers);
         const edit = await uploadEdit(target.collection, {
             file: target.file,
             originalFileID: (original ?? file).id,
-            layersFileID: layers?.id,
+            layersFileID: layers.id,
         });
         uploads.push(edit);
         for (const { collection } of [...own, ...replaceable]) {
@@ -164,7 +159,7 @@ export const saveEditInPlace = async (
     }
 
     try {
-        if (!original && originalsAlbum) {
+        if (!original) {
             for (const { collection, file } of own) {
                 await moveFromCollection(collection.id, originalsAlbum, [file]);
             }
@@ -186,7 +181,8 @@ export const savedOriginalFile = async (
 ): Promise<EnteFile | undefined> =>
     savedFile(file.pubMagicMetadata?.data.originalFileID);
 
-// The file with the layers of a file that was edited in place, if it has some.
+// The file with the layers of a file that was edited in place. Edits from before
+// there were layers have none.
 export const savedLayersFile = async (
     file: EnteFile,
 ): Promise<EnteFile | undefined> =>

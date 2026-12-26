@@ -1,14 +1,20 @@
-import type { EditorTransform } from "ente-new/photos/components/ImageEditor.render";
 import {
+    moveCrop,
+    resizeCrop,
+    uncroppedArea,
+    uncroppedDocument,
+} from "ente-new/photos/components/layers/crop";
+import {
+    cropDocument,
     documentFromPhoto,
     duplicateLayer,
-    hasLayers,
     insertLayer,
     layerForPicture,
     removeLayer,
     reorderLayer,
     transformDocument,
     updateLayer,
+    type DocumentTransform,
     type Layer,
     type LayerPicture,
 } from "ente-new/photos/components/layers/document";
@@ -64,8 +70,6 @@ describe("the stack", () => {
             height: 300,
             isLocked: true,
         });
-        expect(hasLayers(photo)).toBe(false);
-        expect(hasLayers(withSticker)).toBe(true);
     });
 
     test("puts new layers on top or above another one", () => {
@@ -117,14 +121,8 @@ describe("the first size of a layer", () => {
 describe("changes of the whole photo", () => {
     const tilted = { ...sticker, rotation: 30, flipX: true };
     const document = insertLayer(photo, tilted);
-    const crop = { left: 0.25, top: 0.1, right: 0.75, bottom: 0.9 };
 
-    test.each<[EditorTransform, [number, number], (p: Point) => Point]>([
-        [
-            { type: "crop", ...crop },
-            [200, 240],
-            ({ x, y }) => ({ x: x - 100, y: y - 30 }),
-        ],
+    test.each<[DocumentTransform, [number, number], (p: Point) => Point]>([
         [
             { type: "aspect-ratio", width: 1, height: 1 },
             [300, 300],
@@ -177,6 +175,142 @@ describe("changes of the whole photo", () => {
             });
         }
         expect(turned).toEqual(document);
+    });
+});
+
+describe("the crop", () => {
+    const whole = { left: 0, top: 0, width: 400, height: 300 };
+    const crop = { left: 100, top: 60, width: 200, height: 100 };
+    const cropped = cropDocument(withSticker, crop);
+
+    test("moves all layers along, and only by whole pixels", () => {
+        const document = cropDocument(withSticker, {
+            left: 100.7,
+            top: 60.2,
+            width: 200.9,
+            height: 100.5,
+        });
+        expect(document).toEqual(cropped);
+        expect(document).toMatchObject({ width: 200, height: 100 });
+        expect(document.layers).toMatchObject([
+            { x: 100, y: 90, width: 400, height: 300 },
+            { x: 20, y: 30, width: 100, height: 50 },
+        ]);
+    });
+
+    test("can be removed again", () => {
+        expect(uncroppedArea(cropped)).toEqual({
+            left: -100,
+            top: -60,
+            width: 400,
+            height: 300,
+        });
+        expect(uncroppedDocument(cropped)).toEqual(withSticker);
+        expect(uncroppedDocument(withSticker)).toBe(withSticker);
+    });
+
+    test("can be removed after turning and flipping the photo", () => {
+        const change = (document: typeof photo) =>
+            transformDocument(
+                transformDocument(document, {
+                    type: "rotate",
+                    direction: "left",
+                }),
+                { type: "flip", direction: "vertical" },
+            );
+        expect(uncroppedDocument(change(cropped))).toEqual(change(withSticker));
+    });
+
+    test("keeps what is beside the photo", () => {
+        const document = updateLayer(photo, photoLayer.id, { x: 250.5 });
+        expect(uncroppedArea(document)).toEqual({
+            left: 0,
+            top: 0,
+            width: 450,
+            height: 300,
+        });
+    });
+
+    test("goes by the original, wherever it is in the stack", () => {
+        const original = {
+            ...photoLayer,
+            picture: { ...photoLayer.picture, isOriginal: true },
+        };
+        const document = { ...withSticker, layers: [sticker, original] };
+        expect(uncroppedDocument(cropDocument(document, crop))).toEqual(
+            document,
+        );
+    });
+
+    test.each([
+        [{ x: 20.4, y: -10 }, 120, 50],
+        [{ x: -500, y: 500 }, 0, 200],
+    ])("moves inside the photo by %o", (distance, left, top) => {
+        expect(moveCrop(crop, distance, whole)).toEqual({ ...crop, left, top });
+    });
+
+    const resize = (handle: Point, distance: Point, keepProportions = false) =>
+        resizeCrop(crop, handle, distance, whole, {
+            minSize: 20,
+            keepProportions,
+        });
+    const topLeft = { x: -1, y: -1 };
+    const bottomRight = { x: 1, y: 1 };
+    const right = { x: 1, y: 0 };
+
+    test("changes its size at a corner or an edge", () => {
+        expect(resize(topLeft, { x: 10.4, y: -20 })).toEqual({
+            left: 110,
+            top: 40,
+            width: 190,
+            height: 120,
+        });
+        expect(resize(right, { x: 30, y: 99 })).toEqual({
+            ...crop,
+            width: 230,
+        });
+    });
+
+    test("ends at the edges of the photo", () => {
+        expect(resize(topLeft, { x: -500, y: -500 })).toEqual({
+            left: 0,
+            top: 0,
+            width: 300,
+            height: 160,
+        });
+        expect(resize(bottomRight, { x: 500, y: 500 })).toEqual({
+            left: 100,
+            top: 60,
+            width: 300,
+            height: 240,
+        });
+    });
+
+    test("never gets too small", () => {
+        expect(resize(topLeft, { x: 500, y: 500 })).toEqual({
+            left: 280,
+            top: 140,
+            width: 20,
+            height: 20,
+        });
+    });
+
+    test("can keep its proportions", () => {
+        expect(resize(bottomRight, { x: 20, y: 30 }, true)).toEqual({
+            ...crop,
+            width: 260,
+            height: 130,
+        });
+        // There is no space for more to the right.
+        expect(resize(bottomRight, { x: 0, y: 200 }, true)).toEqual({
+            ...crop,
+            width: 300,
+            height: 150,
+        });
+        expect(resize(right, { x: 50, y: 0 }, true)).toEqual({
+            ...crop,
+            width: 250,
+        });
     });
 });
 

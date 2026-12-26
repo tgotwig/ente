@@ -192,6 +192,22 @@ export const renderDocument = async (
     return canvas;
 };
 
+const smallSize = 800;
+
+export const smallCopy = (picture: HTMLCanvasElement) => {
+    const { width, height } = picture;
+    const scale = Math.min(1, smallSize / Math.max(width, height));
+    const canvas = createCanvas({
+        width: Math.max(1, Math.round(width * scale)),
+        height: Math.max(1, Math.round(height * scale)),
+    });
+    const context = canvas.getContext("2d")!;
+    context.imageSmoothingQuality = "high";
+    context.drawImage(picture, 0, 0, canvas.width, canvas.height);
+    drawBackground(context, "#fff");
+    return canvas;
+};
+
 // Draw only the picture of a layer, as wide or high as the given size.
 export const renderLayerThumbnail = async (
     canvas: HTMLCanvasElement,

@@ -84,7 +84,7 @@ export interface FilePublicMagicMetadataData {
     // Set on photos that were edited in place: the ID of the untouched
     // original, which is kept in the hidden "Originals" album.
     originalFileID?: number;
-    // Set on photos that were edited with layers: the ID of the file with these
+    // Set on photos that were edited in place: the ID of the file with their
     // layers, which is kept next to the original.
     layersFileID?: number;
 }

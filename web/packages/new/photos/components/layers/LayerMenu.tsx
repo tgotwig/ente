@@ -158,10 +158,9 @@ const ArrangeControls: React.FC<
     const index = document.layers.indexOf(layer);
 
     const moveTo = (index: number) => () =>
-        layers.change(
-            (document) => reorderLayer(document, layer.id, index),
-            layer.id,
-        );
+        layers.change((document) => reorderLayer(document, layer.id, index), {
+            selectedID: layer.id,
+        });
 
     const setWidth = (value: number) => {
         const width = Math.max(1, value);

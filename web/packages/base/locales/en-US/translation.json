@@ -1137,6 +1137,7 @@
     "square": "Square",
     "freehand": "Freehand",
     "apply_crop": "Apply crop",
+    "remove_crop": "Remove crop",
     "rotation": "Rotation",
     "rotate_left": "Rotate left",
     "rotate_right": "Rotate right",

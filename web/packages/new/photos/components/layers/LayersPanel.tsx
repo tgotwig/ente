@@ -68,7 +68,7 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
                         id,
                         document.layers.length - 1 - newPosition,
                     ),
-                id,
+                { selectedID: id },
             );
         }
         handleDragEnd();
@@ -167,7 +167,7 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
                         const copy = duplicateLayer(layer, name);
                         layers.change(
                             (document) => insertLayer(document, copy, layer.id),
-                            copy.id,
+                            { selectedID: copy.id },
                         );
                     })}
                 >

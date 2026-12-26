@@ -1,4 +1,5 @@
-// The layers of an edited photo in a file, so that they can be changed again.
+// The layers of an edited photo in a file, so that they can be changed again. A
+// photo that was only cropped or got other colors is a single layer.
 //
 // Ente only knows photos and videos, and all of its apps have to cope with this
 // file. So it is a normal JPEG of the edited photo, and behind that is a ZIP with

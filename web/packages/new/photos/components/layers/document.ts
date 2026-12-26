@@ -6,6 +6,7 @@
 //
 import { newID } from "ente-base/id";
 import type { EditorAdjustments, EditorTransform } from "../ImageEditor.render";
+import type { Area } from "./geometry";
 
 export interface LayerDocument {
     width: number;
@@ -145,10 +146,6 @@ const initialSize = (document: Size, { width, height }: Size): Size => {
     return { width: width * scale, height: height * scale };
 };
 
-// The document has more to it than a single photo.
-export const hasLayers = ({ layers }: LayerDocument) =>
-    layers.length > 1 || layers.some(({ strokes }) => strokes.length);
-
 export const updateLayer = (
     document: LayerDocument,
     id: string,
@@ -217,10 +214,36 @@ export const reorderLayer = (
     };
 };
 
-// Crop, turn or flip the photo as a whole.
+// Show another part of the photo, which can also be a bigger one than before.
+// Whole pixels keep the picture sharp.
+export const cropDocument = (
+    document: LayerDocument,
+    area: Area,
+): LayerDocument => {
+    const left = Math.floor(area.left);
+    const top = Math.floor(area.top);
+    const width = Math.max(1, Math.floor(area.width));
+    const height = Math.max(1, Math.floor(area.height));
+    if (!left && !top && width == document.width && height == document.height) {
+        return document;
+    }
+    return {
+        width,
+        height,
+        layers: document.layers.map((layer) => ({
+            ...layer,
+            x: layer.x - left,
+            y: layer.y - top,
+        })),
+    };
+};
+
+export type DocumentTransform = Exclude<EditorTransform, { type: "crop" }>;
+
+// Turn or flip the photo as a whole, or crop it in the middle.
 export const transformDocument = (
     document: LayerDocument,
-    transform: EditorTransform,
+    transform: DocumentTransform,
 ): LayerDocument => {
     const { width, height } = document;
 
@@ -235,18 +258,6 @@ export const transformDocument = (
         })),
     });
 
-    // Whole pixels keep the picture sharp. The part outside is only hidden.
-    const crop = (left: number, top: number, size: Size) => {
-        const [x, y] = [Math.floor(left), Math.floor(top)];
-        return withLayers(
-            {
-                width: Math.max(1, Math.floor(size.width)),
-                height: Math.max(1, Math.floor(size.height)),
-            },
-            (layer) => ({ x: layer.x - x, y: layer.y - y }),
-        );
-    };
-
     switch (transform.type) {
         case "aspect-ratio": {
             const ratio = transform.width / transform.height;
@@ -254,17 +265,10 @@ export const transformDocument = (
                 width: Math.min(width, height * ratio),
                 height: Math.min(height, width / ratio),
             };
-            return crop(
-                (width - size.width) / 2,
-                (height - size.height) / 2,
-                size,
-            );
-        }
-        case "crop": {
-            const { left, top, right, bottom } = transform;
-            return crop(left * width, top * height, {
-                width: (right - left) * width,
-                height: (bottom - top) * height,
+            return cropDocument(document, {
+                left: (width - size.width) / 2,
+                top: (height - size.height) / 2,
+                ...size,
             });
         }
         case "rotate":

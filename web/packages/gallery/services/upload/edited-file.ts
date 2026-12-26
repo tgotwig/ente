@@ -11,7 +11,7 @@ export interface EditedFrom {
     file: EnteFile;
     // The untouched original, which is the same file unless it is an edit too.
     originalFileID?: number;
-    // The file with the layers of the edited version, if it has some.
+    // The file with the layers of the edited version.
     layersFileID?: number;
 }
 

@@ -60,11 +60,15 @@ export const useLayers = () => {
             undo: () => dispatch({ type: "undo" }),
             redo: () => dispatch({ type: "redo" }),
             select: (id: string) => dispatch({ type: "select", id }),
+            // Changes of the same kind are one step for undo.
             change: (
                 update: (document: LayerDocument) => LayerDocument,
-                selectedID?: string,
-            ) => dispatch({ type: "change", update, selectedID }),
-            // Changes of the same kind are one step for undo.
+                {
+                    selectedID,
+                    kind,
+                }: { selectedID?: string; kind?: string } = {},
+            ) =>
+                dispatch({ type: "change", update, selectedID, stepKey: kind }),
             changeLayer,
             changeSelected: (changes: Partial<Layer>, kind?: string) => {
                 if (selectedLayer) changeLayer(selectedLayer.id, changes, kind);

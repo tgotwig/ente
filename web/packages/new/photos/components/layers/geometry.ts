@@ -5,6 +5,13 @@ export interface Point {
     y: number;
 }
 
+export interface Area {
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+}
+
 // The cosine and sine of an angle in degrees. Quarter turns are exact, so that
 // they keep the pixels as they are.
 export const cosAndSin = (degrees: number): [cos: number, sin: number] => {
@@ -28,6 +35,18 @@ export const rotatePoint = ({ x, y }: Point, degrees: number): Point => {
     const [cos, sin] = cosAndSin(degrees);
     return { x: x * cos - y * sin, y: x * sin + y * cos };
 };
+
+// Where the handles of a frame are: at its corners and in the middle of its edges.
+export const frameHandles: Point[] = [
+    { x: -1, y: -1 },
+    { x: 0, y: -1 },
+    { x: 1, y: -1 },
+    { x: 1, y: 0 },
+    { x: 1, y: 1 },
+    { x: 0, y: 1 },
+    { x: -1, y: 1 },
+    { x: -1, y: 0 },
+];
 
 // A point of the frame of a layer: -1 is the left or upper edge, 0 the middle
 // and 1 the right or lower edge.
@@ -58,7 +77,7 @@ export const isInLayer = (layer: Layer, point: Point) => {
 };
 
 // The smallest upright box around a layer.
-export const layerBounds = ({ x, y, width, height, rotation }: Layer) => {
+export const layerBounds = ({ x, y, width, height, rotation }: Layer): Area => {
     const [cos, sin] = cosAndSin(rotation).map(Math.abs) as [number, number];
     const bounds = {
         width: width * cos + height * sin,

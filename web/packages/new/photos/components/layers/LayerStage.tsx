@@ -7,7 +7,9 @@ import {
     type LayerDocument,
     type LayerStroke,
 } from "./document";
+import { FrameHandle } from "./FrameHandle";
 import {
+    frameHandles,
     framePoint,
     isInLayer,
     pointInPicture,
@@ -37,17 +39,6 @@ interface LayerStageProps {
 
 // What happens while the pointer moves with a pressed button.
 type Gesture = (points: Point[], event: React.PointerEvent) => void;
-
-const handles: Point[] = [
-    { x: -1, y: -1 },
-    { x: 0, y: -1 },
-    { x: 1, y: -1 },
-    { x: 1, y: 0 },
-    { x: 1, y: 1 },
-    { x: 0, y: 1 },
-    { x: -1, y: 1 },
-    { x: -1, y: 0 },
-];
 
 // All distances here are pixels on the screen.
 const snapDistance = 6;
@@ -202,7 +193,7 @@ export const LayerStage: React.FC<LayerStageProps> = ({
             return rotate(selectedLayer, start);
         }
         if (selectedLayer && grip) {
-            return resize(selectedLayer, handles[Number(grip)]!, start);
+            return resize(selectedLayer, frameHandles[Number(grip)]!, start);
         }
 
         // The selected layer can be moved even if others are on top of it.
@@ -340,7 +331,7 @@ const LayerFrame: React.FC<LayerFrameProps> = ({
     const { width, height, rotation, isLocked, isVisible } = layer;
     const canChange = isVisible && !isLocked;
 
-    const corners = handles
+    const corners = frameHandles
         .filter(({ x, y }) => x && y)
         .map((corner) => toStage(framePoint(layer, corner)))
         .map(({ x, y }) => `${x},${y}`)
@@ -406,43 +397,19 @@ const LayerFrame: React.FC<LayerFrameProps> = ({
                 </>
             )}
             {canChange &&
-                handles.map((handle, i) => {
+                frameHandles.map((handle, i) => {
                     // Leave some space between the handles of a small layer.
                     if (!handle.x && width * scale < 48) return undefined;
                     if (!handle.y && height * scale < 48) return undefined;
-                    const { x, y } = toStage(framePoint(layer, handle));
                     return (
-                        <g
+                        <FrameHandle
                             key={i}
-                            transform={`translate(${x} ${y}) rotate(${rotation})`}
-                        >
-                            <rect
-                                x={-4.5}
-                                y={-4.5}
-                                width={9}
-                                height={9}
-                                fill="#fff"
-                                stroke="#000"
-                                strokeOpacity={0.5}
-                            />
-                            <rect
-                                data-grip={i}
-                                x={-11}
-                                y={-11}
-                                width={22}
-                                height={22}
-                                fill="transparent"
-                                cursor={resizeCursor(handle, rotation)}
-                            />
-                        </g>
+                            index={i}
+                            position={toStage(framePoint(layer, handle))}
+                            rotation={rotation}
+                        />
                     );
                 })}
         </g>
     );
-};
-
-const resizeCursor = ({ x, y }: Point, rotation: number) => {
-    const angle = (Math.atan2(y, x) * 180) / Math.PI + rotation;
-    const cursors = ["ew-resize", "nwse-resize", "ns-resize", "nesw-resize"];
-    return cursors[((Math.round(angle / 45) % 4) + 4) % 4];
 };
