@@ -6,11 +6,11 @@ import { allowWindowClose } from "../../main";
 import { AppUpdate } from "../../types/ipc";
 import log from "../log";
 import { userPreferences } from "../stores/user-preferences";
-import { isDev, isFlatpak } from "../utils/electron";
+import { hasUpdateFeed, isDev } from "../utils/electron";
 
 export const setupAutoUpdater = (mainWindow: BrowserWindow) => {
-    if (isFlatpak) {
-        log.info("Skipping auto updater (running as Flatpak)");
+    if (!hasUpdateFeed) {
+        log.info("Skipping auto updater (this build has no update feed)");
         return;
     }
     autoUpdater.logger = electronLog;
@@ -29,8 +29,8 @@ export const setupAutoUpdater = (mainWindow: BrowserWindow) => {
 };
 
 export const forceCheckForAppUpdates = (mainWindow: BrowserWindow) => {
-    if (isFlatpak) {
-        log.info("Skipping update check (running as Flatpak)");
+    if (!hasUpdateFeed) {
+        log.info("Skipping update check (this build has no update feed)");
         return;
     }
     userPreferences.delete("skipAppVersion");

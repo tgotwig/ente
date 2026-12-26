@@ -13,6 +13,11 @@ export const isFlatpak =
     existsSync("/.flatpak-info") &&
     process.execPath.startsWith("/app/");
 
+// Builds of this fork have none, since an update would bring back the stock app.
+export const hasUpdateFeed =
+    !isFlatpak &&
+    existsSync(path.join(process.resourcesPath, "app-update.yml"));
+
 // Persisted and IPC paths use POSIX separators on every platform.
 export const posixPath = (platformPath: string) =>
     path.sep == path.posix.sep

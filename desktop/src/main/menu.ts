@@ -8,7 +8,7 @@ import {
 import { allowWindowClose } from "../main";
 import { forceCheckForAppUpdates } from "./services/app-update";
 import { setShouldHideDockIcon, shouldHideDockIcon } from "./services/store";
-import { isFlatpak } from "./utils/electron";
+import { hasUpdateFeed } from "./utils/electron";
 
 export const createApplicationMenu = (mainWindow: BrowserWindow) => {
     let hideDockIcon = shouldHideDockIcon();
@@ -32,7 +32,7 @@ export const createApplicationMenu = (mainWindow: BrowserWindow) => {
             submenu: [
                 ...macOSOnly([{ label: "About Ente", role: "about" }]),
                 { type: "separator" },
-                ...(isFlatpak
+                ...(!hasUpdateFeed
                     ? []
                     : [
                           {
