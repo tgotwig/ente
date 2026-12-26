@@ -10,9 +10,9 @@ import {
     getOrCreateDefaultHiddenCollection,
     moveFromCollection,
     moveToCollection,
-    restoreToCollection,
 } from "ente-new/photos/services/collection";
 import { PseudoCollectionID } from "ente-new/photos/services/collection-summary";
+import { restoreToCollectionWithOriginals } from "ente-new/photos/services/edit-in-place";
 import type { SidebarActionID } from "ente-new/photos/services/search/types";
 
 export const albumShortcutCollectionID = (
@@ -90,7 +90,10 @@ export const performCollectionOp = async (
             }
             break;
         case "restore":
-            await restoreToCollection(selectedCollection, selectedFiles);
+            await restoreToCollectionWithOriginals(
+                selectedCollection,
+                selectedFiles,
+            );
             break;
         case "unhide":
             await moveToCollection(selectedCollection, selectedFiles);

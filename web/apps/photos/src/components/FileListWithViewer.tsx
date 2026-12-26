@@ -1,4 +1,5 @@
 import type { RemotePullOpts } from "@/components/gallery";
+import { useEditInPlace } from "@/components/gallery/hooks/use-edit-in-place";
 import { usePhotosNavigation } from "@/components/gallery/navigation/PhotosNavigationContext";
 import { downloadAndSaveFiles } from "@/services/save";
 import { uploadManager } from "@/services/upload-manager";
@@ -12,9 +13,9 @@ import {
 import type { Collection } from "ente-media/collection";
 import type { EnteFile } from "ente-media/file";
 import { fileFileName } from "ente-media/file-metadata";
-import { moveToTrash } from "ente-new/photos/services/collection";
 import type { CollectionSummary } from "ente-new/photos/services/collection-summary";
 import { PseudoCollectionID } from "ente-new/photos/services/collection-summary";
+import { moveToTrashWithOriginals } from "ente-new/photos/services/edit-in-place";
 import { usePhotosAppContext } from "ente-new/photos/types/context";
 import { t } from "i18next";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -188,7 +189,9 @@ export const FileListWithViewer: React.FC<FileListWithViewerProps> = ({
     const handleDelete = useMemo(() => {
         return onMarkTempDeleted
             ? (file: EnteFile) =>
-                  moveToTrash([file]).then(() => onMarkTempDeleted([file]))
+                  moveToTrashWithOriginals([file]).then(() =>
+                      onMarkTempDeleted([file]),
+                  )
             : undefined;
     }, [onMarkTempDeleted]);
 
@@ -213,6 +216,8 @@ export const FileListWithViewer: React.FC<FileListWithViewerProps> = ({
             return true;
         };
     }, [enableImageEditing, showNotification]);
+
+    const editInPlace = useEditInPlace({ onRemoteFilesPull, onRemotePull });
 
     return (
         <Container>
@@ -286,6 +291,7 @@ export const FileListWithViewer: React.FC<FileListWithViewerProps> = ({
                 onDownload={handleDownload}
                 onDelete={handleDelete}
                 onSaveEditedImageCopy={handleSaveEditedImageCopy}
+                {...editInPlace}
                 onAddFileToCollection={onAddFileToCollection}
                 activeCollectionID={activeCollectionID}
             />

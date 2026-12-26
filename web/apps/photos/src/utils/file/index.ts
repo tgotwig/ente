@@ -17,9 +17,9 @@ import {
     addToFavoritesCollection,
     deleteFromTrash,
     hideFiles,
-    moveToTrash,
     removeFromFavoritesCollection,
 } from "ente-new/photos/services/collection";
+import { moveToTrashWithOriginals } from "ente-new/photos/services/edit-in-place";
 import { updateFilesVisibility } from "ente-new/photos/services/file";
 import { t } from "i18next";
 
@@ -128,7 +128,7 @@ export const performFileOp = async (
         case "trash":
             try {
                 markTempDeleted(files);
-                await moveToTrash(files);
+                await moveToTrashWithOriginals(files);
             } catch (e) {
                 clearTempDeleted();
                 throw e;

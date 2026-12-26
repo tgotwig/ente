@@ -147,6 +147,8 @@ export type FileViewerProps = ModalVisibilityProps & {
     onSendLink?: (file: EnteFile) => void;
     onDelete?: (file: EnteFile) => Promise<void>;
     onSaveEditedImageCopy?: ImageEditorOverlayProps["onSaveEditedCopy"];
+    onSaveInPlace?: ImageEditorOverlayProps["onSaveInPlace"];
+    onRevertToOriginal?: ImageEditorOverlayProps["onRevertToOriginal"];
 
     onAddFileToCollection?: (
         file: EnteFile,
@@ -195,6 +197,8 @@ export const FileViewer: React.FC<FileViewerProps> = ({
     onSelectCollection,
     onSelectPerson,
     onSaveEditedImageCopy,
+    onSaveInPlace,
+    onRevertToOriginal,
     onAddFileToCollection,
     activeCollectionID,
     shouldCloseOnBrowserBack: shouldCloseOnBrowserBackOverride,
@@ -1951,6 +1955,8 @@ export const FileViewer: React.FC<FileViewerProps> = ({
                     onClose={handleImageEditorClose}
                     file={activeAnnotatedFile.file}
                     onSaveEditedCopy={handleSaveEditedCopy}
+                    onSaveInPlace={onSaveInPlace}
+                    onRevertToOriginal={onRevertToOriginal}
                 />
             )}
             <Shortcuts

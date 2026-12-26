@@ -4,6 +4,7 @@ import log from "ente-base/log";
 import type { FileDownloadProgress } from "ente-gallery/services/download-core";
 import { formattedByteSize } from "ente-gallery/utils/units";
 import type { EnteFile } from "ente-media/file";
+import { fileOriginalID } from "ente-media/file-metadata";
 import { FileType } from "ente-media/file-type";
 import "hls-video-element";
 import { t } from "i18next";
@@ -374,13 +375,21 @@ export class FileViewerPhotoSwipe<
             if (files == lastFiles || !files.length || !pswp.currSlide) return;
 
             const currentIndex = pswp.currIndex;
-            const fileID = lastFiles[currentIndex]?.id;
+            const currentFile = lastFiles[currentIndex];
+            const fileID = currentFile?.id;
             lastFiles = files;
 
-            const newIndex =
+            let newIndex =
                 files[currentIndex]?.id == fileID
                     ? currentIndex
                     : files.findIndex(({ id }) => id == fileID);
+            if (newIndex == -1 && currentFile) {
+                // An edited version, or the original, took the file's place.
+                const ids = [currentFile.id, fileOriginalID(currentFile)];
+                newIndex = files.findIndex((file) =>
+                    ids.includes(fileOriginalID(file)),
+                );
+            }
 
             slideBeforeFilesUpdate = pswp.currSlide;
             pswp.goTo(

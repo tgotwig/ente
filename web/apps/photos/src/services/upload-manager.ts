@@ -17,6 +17,7 @@ import {
     type UploadResult,
     type UploadableUploadItem,
 } from "ente-gallery/services/upload";
+import type { EditedFrom } from "ente-gallery/services/upload/edited-file";
 import {
     matchJSONMetadata,
     metadataJSONMapKeyForJSON,
@@ -465,6 +466,34 @@ class UploadManager {
         return this.uploadItems([item], [collection]);
     }
 
+    // Upload an edited version of a file that is about to take its place.
+    public async uploadEditedVersion(
+        editedFile: File,
+        collection: Collection,
+        editedFrom: EditedFrom,
+    ): Promise<EnteFile> {
+        this.prepareForNewUpload();
+        const item = {
+            uploadItem: editedFile,
+            pathPrefix: undefined,
+            localID: 1,
+            collectionID: collection.id,
+            editedFrom,
+        };
+
+        const { itemResults } = await this.uploadItems([item], [collection]);
+        const result = itemResults[0]?.result;
+        switch (result?.type) {
+            case "uploaded":
+            case "uploadedWithStaticThumbnail":
+                return result.file;
+            default:
+                throw new Error(
+                    `Could not upload the edited version (${result?.type ?? "cancelled"})`,
+                );
+        }
+    }
+
     private abortIfCancelled = () => {
         if (this.fatalUploadError) {
             throw this.fatalUploadError;
@@ -689,6 +718,7 @@ const makeUploadItemWithCollectionIDAndName = (
     pathPrefix: f.pathPrefix,
     livePhotoAssets: f.livePhotoAssets,
     externalParsedMetadata: f.externalParsedMetadata,
+    editedFrom: f.editedFrom,
 });
 
 const tryParseMetadataItem = async (
@@ -739,6 +769,7 @@ const clusterLivePhotos = async (
         localID: number;
         isLivePhoto?: boolean;
         externalParsedMetadata?: UploadItemWithCollectionIDAndName["externalParsedMetadata"];
+        editedFrom?: UploadItemWithCollectionIDAndName["editedFrom"];
     };
     const items: ItemAsset[] = _items.map((item) => ({
         localID: item.localID,
@@ -749,6 +780,7 @@ const clusterLivePhotos = async (
         uploadItem: item.uploadItem!,
         pathPrefix: item.pathPrefix,
         externalParsedMetadata: item.externalParsedMetadata,
+        editedFrom: item.editedFrom,
     }));
     items
         .sort((f, g) => {

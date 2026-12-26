@@ -81,6 +81,9 @@ export interface FilePublicMagicMetadataData {
     // Streaming version. A client that decides a video does not need an HLS
     // stream sets this to 1, and other clients then skip processing it.
     sv?: number;
+    // Set on photos that were edited in place: the ID of the untouched
+    // original, which is kept in the hidden "Originals" album.
+    originalFileID?: number;
 }
 
 export const FilePublicMagicMetadataData = z.looseObject({
@@ -101,6 +104,7 @@ export const FilePublicMagicMetadataData = z.looseObject({
     lat: z.number().nullish().transform(nullToUndefined),
     long: z.number().nullish().transform(nullToUndefined),
     sv: z.number().nullish().transform(nullToUndefined),
+    originalFileID: z.number().nullish().transform(nullToUndefined),
 });
 
 export const metadataHash = (metadata: FileMetadata) => {
@@ -125,6 +129,10 @@ export const isArchivedFile = (file: EnteFile) =>
 
 export const fileFileName = (file: EnteFile) =>
     file.pubMagicMetadata?.data.editedName ?? file.metadata.title;
+
+// The same for a photo and all its in place edits, which are files of their own.
+export const fileOriginalID = (file: EnteFile) =>
+    file.pubMagicMetadata?.data.originalFileID ?? file.id;
 
 export const fileCreationTime = (file: EnteFile) =>
     file.pubMagicMetadata?.data.editedTime ?? file.metadata.creationTime;

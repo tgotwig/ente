@@ -1,0 +1,78 @@
+import type { RemotePullOpts } from "@/components/gallery";
+import { uploadManager } from "@/services/upload-manager";
+import { useBaseContext } from "ente-base/context";
+import type { EnteFile } from "ente-media/file";
+import {
+    revertToOriginal,
+    saveEditInPlace,
+} from "ente-new/photos/services/edit-in-place";
+import { usePhotosAppContext } from "ente-new/photos/types/context";
+import { t } from "i18next";
+import { useCallback } from "react";
+
+interface UseEditInPlaceProps {
+    onRemoteFilesPull?: () => Promise<void>;
+    onRemotePull: (opts?: RemotePullOpts) => Promise<void>;
+}
+
+export const useEditInPlace = ({
+    onRemoteFilesPull,
+    onRemotePull,
+}: UseEditInPlaceProps) => {
+    const { onGenericError } = useBaseContext();
+    const { showNotification } = usePhotosAppContext();
+
+    const pullFiles = useCallback(
+        () =>
+            onRemoteFilesPull
+                ? onRemoteFilesPull()
+                : onRemotePull({ silent: true, strict: true }),
+        [onRemoteFilesPull, onRemotePull],
+    );
+
+    // Show the change right away. The rest, e.g. the search, can follow later.
+    const pullChange = useCallback(async () => {
+        try {
+            await pullFiles();
+        } catch (e) {
+            onGenericError(e);
+        }
+        void onRemotePull({ silent: true });
+    }, [onGenericError, onRemotePull, pullFiles]);
+
+    const onSaveInPlace = useCallback(
+        async (editedFile: File, file: EnteFile) => {
+            if (uploadManager.isUploadInProgress()) {
+                showNotification({
+                    color: "critical",
+                    title: t("uploads_in_progress"),
+                    caption: t("wait_for_active_upload_to_finish"),
+                });
+                return false;
+            }
+            await saveEditInPlace(file, {
+                pullFiles,
+                uploadEdit: (collection, editedFrom) =>
+                    uploadManager.uploadEditedVersion(
+                        editedFile,
+                        collection,
+                        editedFrom,
+                    ),
+                onLateError: onGenericError,
+            });
+            await pullChange();
+            return true;
+        },
+        [onGenericError, pullChange, pullFiles, showNotification],
+    );
+
+    const onRevertToOriginal = useCallback(
+        async (file: EnteFile) => {
+            await revertToOriginal(file, pullFiles);
+            await pullChange();
+        },
+        [pullChange, pullFiles],
+    );
+
+    return { onSaveInPlace, onRevertToOriginal };
+};

@@ -54,6 +54,7 @@ import {
     earliestFileSystemTime,
     tryParseEpochMicrosecondsFromFileName,
 } from "./date";
+import { inheritFileAttributes, type EditedFrom } from "./edited-file";
 import { computeMd5Base64 } from "./md5";
 import { matchJSONMetadata, type ParsedMetadataJSON } from "./metadata-json";
 import {
@@ -270,6 +271,8 @@ export interface UploadAsset {
     uploadItem?: UploadItem;
     pathPrefix: UploadPathPrefix | undefined;
     externalParsedMetadata?: ParsedMetadata;
+    // Set when the item is an edited version that takes the place of a file.
+    editedFrom?: EditedFrom;
 }
 
 interface ThumbnailedFile {
@@ -539,9 +542,15 @@ export const upload = async (
             worker,
         );
 
-        const matches = existingFiles.filter((file) =>
-            areFilesSame(file, metadata),
-        );
+        const { editedFrom } = uploadAsset;
+        if (editedFrom) {
+            inheritFileAttributes(editedFrom, metadata, publicMagicMetadata);
+        }
+
+        // An edit is always a file of its own.
+        const matches = editedFrom
+            ? []
+            : existingFiles.filter((file) => areFilesSame(file, metadata));
 
         const anyMatch = matches.length > 0 ? matches[0] : undefined;
 

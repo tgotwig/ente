@@ -3,6 +3,7 @@
 /* eslint-disable @typescript-eslint/no-unnecessary-condition */
 /* eslint-disable react-hooks/exhaustive-deps */
 
+import CheckIcon from "@mui/icons-material/Check";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import CloseIcon from "@mui/icons-material/Close";
 import CropIcon from "@mui/icons-material/Crop";
@@ -32,10 +33,13 @@ import {
 } from "ente-base/components/RowButton";
 import type { ModalVisibilityProps } from "ente-base/components/utils/modal";
 import { useBaseContext } from "ente-base/context";
-import { nameAndExtension } from "ente-base/file-name";
+import {
+    fileNameFromComponents,
+    lowercaseExtension,
+    nameAndExtension,
+} from "ente-base/file-name";
 import log from "ente-base/log";
 import { saveAsFileAndRevokeObjectURL } from "ente-base/utils/web";
-import { downloadManager } from "ente-gallery/services/download";
 import type { Collection } from "ente-media/collection";
 import type { EnteFile } from "ente-media/file";
 import { fileFileName } from "ente-media/file-metadata";
@@ -56,6 +60,7 @@ import {
     editorIconButtonSx,
 } from "./ImageEditor.styles";
 
+import { editablePicture, useOriginal } from "./ImageEditor.original";
 import {
     awaitLatestEditorRender,
     editorPreviewSize,
@@ -65,6 +70,7 @@ import {
     type EditorTransform,
 } from "./ImageEditor.render";
 import { ImageEditorFilters } from "./ImageEditorFilters";
+import { OriginalControls } from "./ImageEditorOriginalControls";
 
 export type ImageEditorOverlayProps = ModalVisibilityProps & {
     file: EnteFile;
@@ -73,6 +79,9 @@ export type ImageEditorOverlayProps = ModalVisibilityProps & {
         collection: Collection,
         enteFile: EnteFile,
     ) => boolean;
+    // Returns false if the edited file could not be saved right now.
+    onSaveInPlace?: (editedFile: File, file: EnteFile) => Promise<boolean>;
+    onRevertToOriginal?: (file: EnteFile) => Promise<void>;
 };
 
 const filterDefaultValues = {
@@ -95,10 +104,16 @@ interface CropBoxProps {
 export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
     open,
     onClose,
-    file,
+    file: viewedFile,
     onSaveEditedCopy,
+    onSaveInPlace,
+    onRevertToOriginal,
 }) => {
-    const { showMiniDialog } = useBaseContext();
+    const { showMiniDialog, onGenericError } = useBaseContext();
+
+    // Saving replaces the viewed file while the editor is still open.
+    const [file, setFile] = useState(viewedFile);
+    if (!open && file != viewedFile) setFile(viewedFile);
 
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const originalSizeCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -155,6 +170,13 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
     const [isGrowing, setIsGrowing] = useState(false);
 
     const cropBoxRef = useRef<HTMLDivElement>(null);
+
+    const [showOriginal, setShowOriginal] = useState(false);
+    const { original, originalPictureURL } = useOriginal(
+        file,
+        open,
+        showOriginal,
+    );
 
     const getCanvasBoundsOffsets = () => {
         const canvasBounds = canvasRef.current!.getBoundingClientRect();
@@ -317,6 +339,22 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
         fileURL,
     ]);
 
+    // Go back to the edited picture when there is something new to see in it.
+    useEffect(() => {
+        setShowOriginal(false);
+    }, [
+        open,
+        brightness,
+        contrast,
+        blur,
+        saturation,
+        invert,
+        selectedFilter,
+        currentTab,
+        canvasLoading,
+        editorBusy,
+    ]);
+
     useEffect(() => {
         const canvas = canvasRef.current;
         const parent = parentRef.current;
@@ -441,12 +479,9 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
             setCurrentRotationAngle(0);
             let sourceURL = fileURL;
             if (!sourceURL) {
-                const sourceURLs =
-                    await downloadManager.renderableSourceURLs(file);
-                if (sourceURLs.type !== "image")
-                    throw new Error("Image editor invoked for non-image file");
-                sourceURL = sourceURLs.imageURL;
-                setMIMEType(sourceURLs.mimeType);
+                const picture = await editablePicture(file);
+                sourceURL = picture.url;
+                setMIMEType(picture.mimeType);
             }
             const image =
                 sourceImageRef.current?.src === sourceURL
@@ -575,6 +610,40 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
                 handleClose();
         });
 
+    const saveInPlace = () =>
+        runEditorAction(async () => {
+            const editedFile = await getEditedFile();
+            try {
+                if (await onSaveInPlace!(withNameOf(file, editedFile), file))
+                    handleClose();
+            } catch (e) {
+                onGenericError(e);
+            }
+        });
+
+    const handleRevert = () => {
+        if (!original) {
+            void loadCanvas();
+            return;
+        }
+        showMiniDialog({
+            title: t("revert_to_original"),
+            message: t("revert_to_original_message"),
+            continue: {
+                text: t("revert"),
+                color: "critical",
+                action: async () => {
+                    await onRevertToOriginal!(file);
+                    handleClose();
+                },
+            },
+        });
+    };
+
+    const hasUnsavedEdits = transformationPerformed || coloursAdjusted;
+    const isBusy = canvasLoading || editorBusy;
+    const shownOriginalURL = original ? originalPictureURL : fileURL;
+
     const menuProps = {
         canvasRef,
         canvasLoading: canvasLoading || editorBusy,
@@ -646,6 +715,15 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
                         <MenuIcon />
                     </IconButton>
                 )}
+                {onSaveInPlace && (
+                    <OriginalControls
+                        isShown={showOriginal}
+                        setIsShown={setShowOriginal}
+                        disabled={isBusy || !fileURL}
+                        canRevert={!!original || hasUnsavedEdits}
+                        onRevert={handleRevert}
+                    />
+                )}
                 <Stack
                     direction="row"
                     onMouseUp={handleDragEnd}
@@ -683,8 +761,24 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
                                 position: "relative",
                             }}
                         >
-                            {(!fileURL || canvasLoading || editorBusy) && (
+                            {(!fileURL ||
+                                canvasLoading ||
+                                editorBusy ||
+                                (showOriginal && !shownOriginalURL)) && (
                                 <CircularProgress sx={{ zIndex: 1 }} />
+                            )}
+                            {showOriginal && shownOriginalURL && (
+                                <img
+                                    src={shownOriginalURL}
+                                    alt={t("original")}
+                                    draggable={false}
+                                    style={{
+                                        objectFit: "contain",
+                                        width: "calc(100% - 16px)",
+                                        height: "calc(100% - 16px)",
+                                        position: "absolute",
+                                    }}
+                                />
                             )}
 
                             <canvas
@@ -698,6 +792,10 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
                                             ? "none"
                                             : "block",
                                     position: "absolute",
+                                    // Hiding it like this keeps its size.
+                                    visibility: showOriginal
+                                        ? "hidden"
+                                        : "visible",
                                 }}
                             />
                             <canvas
@@ -705,7 +803,7 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
                                 style={{ display: "none" }}
                             />
 
-                            {currentTab == "crop" && (
+                            {currentTab == "crop" && !showOriginal && (
                                 <FreehandCropRegion
                                     cropBox={cropBox}
                                     ref={cropBoxRef}
@@ -871,16 +969,22 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
                     )}
                 </Box>
                 <Stack spacing={1} sx={{ pt: 2, flexShrink: 0 }}>
+                    {onSaveInPlace && (
+                        <Button
+                            sx={editorActionSx(true)}
+                            color="accent"
+                            variant="contained"
+                            startIcon={<CheckIcon />}
+                            disabled={isBusy || !hasUnsavedEdits}
+                            onClick={saveInPlace}
+                        >
+                            {t("save")}
+                        </Button>
+                    )}
                     <Button
-                        sx={editorActionSx(true)}
-                        color="accent"
-                        variant="contained"
+                        sx={editorActionSx(!onSaveInPlace)}
                         startIcon={<SaveOutlinedIcon />}
-                        disabled={
-                            canvasLoading ||
-                            editorBusy ||
-                            (!transformationPerformed && !coloursAdjusted)
-                        }
+                        disabled={isBusy || !hasUnsavedEdits}
                         onClick={saveCopyToEnte}
                     >
                         {t("save_a_copy_to_ente")}
@@ -888,11 +992,7 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
                     <Button
                         sx={editorActionSx(false)}
                         startIcon={<DownloadIcon />}
-                        disabled={
-                            canvasLoading ||
-                            editorBusy ||
-                            (!transformationPerformed && !coloursAdjusted)
-                        }
+                        disabled={isBusy || !hasUnsavedEdits}
                         onClick={downloadEditedPhoto}
                     >
                         {t("download_edited")}
@@ -945,6 +1045,20 @@ const canvasToFile = async (
     log.debug(() => ["canvas => file", { blob, type: blob.type, mimeType }]);
 
     return new File([blob], fileName);
+};
+
+// The edited file, named like the file whose place it takes. Only the extension
+// changes, and only if the format did: a HEIC photo becomes a JPEG.
+const withNameOf = (file: EnteFile, editedFile: File) => {
+    const fileName = fileFileName(file);
+    const [name] = nameAndExtension(fileName);
+    const [, extension] = nameAndExtension(editedFile.name);
+    const isSameFormat =
+        lowercaseExtension(fileName)?.replace("jpg", "jpeg") == extension;
+    return new File(
+        [editedFile],
+        isSameFormat ? fileName : fileNameFromComponents([name, extension]),
+    );
 };
 
 interface CommonMenuProps {

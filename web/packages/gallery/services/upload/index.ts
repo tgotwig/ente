@@ -6,6 +6,7 @@ import { exportMetadataDirectoryName } from "ente-gallery/export-dirs";
 import type { Collection } from "ente-media/collection";
 import type { EnteFile } from "ente-media/file";
 import type { ParsedMetadata } from "ente-media/file-metadata";
+import type { EditedFrom } from "./edited-file";
 import { tryParseTakeoutAlbumNameMetadataJSON } from "./metadata-json";
 
 class UploadState {
@@ -122,6 +123,7 @@ export interface ClusteredUploadItem {
     externalParsedMetadata?: ParsedMetadata;
     // TODO: Tie this to the isLivePhoto flag using a discriminated union.
     livePhotoAssets?: LivePhotoAssets;
+    editedFrom?: EditedFrom;
 }
 
 export type UploadableUploadItem = ClusteredUploadItem & {
