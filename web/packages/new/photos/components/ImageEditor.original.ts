@@ -1,6 +1,8 @@
+import type { MiniDialogAttributes } from "ente-base/components/MiniDialog";
 import log from "ente-base/log";
 import { downloadManager } from "ente-gallery/services/download";
 import type { EnteFile } from "ente-media/file";
+import { t } from "i18next";
 import { useEffect, useState } from "react";
 import { savedOriginalFile } from "../services/edit-in-place";
 
@@ -43,6 +45,15 @@ export const useOriginal = (
 
     return { original, originalPictureURL: pictureURL };
 };
+
+export const confirmRevertAttributes = (
+    action: () => Promise<void>,
+): MiniDialogAttributes => ({
+    title: t("revert_to_original"),
+    message: t("revert_to_original_message"),
+    kind: "warning",
+    continue: { text: t("revert"), color: "critical", action },
+});
 
 // The picture of a file in a format that can be edited, and the format to save
 // the edited picture in.

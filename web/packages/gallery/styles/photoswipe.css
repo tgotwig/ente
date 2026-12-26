@@ -922,6 +922,24 @@ body:has(
     margin-left: 0;
 }
 
+.pswp-ente-island .pswp__ente-original {
+    flex-shrink: 0;
+    margin-top: 11px;
+}
+
+.pswp-ente-island:not(.pswp--one-slide) .pswp__ente-original:not(:empty) {
+    margin-inline: 12px 4px;
+}
+
+@media (width < 700px) {
+    /* The bar is too narrow for the counter and these buttons. */
+    .pswp-ente-island
+        .pswp__status-island:has(+ .pswp__ente-original:not(:empty))
+        .pswp__counter {
+        display: none;
+    }
+}
+
 .pswp-ente-island .pswp__status-island {
     display: flex;
     align-items: center;

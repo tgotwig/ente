@@ -11,17 +11,20 @@ const holdDurationMs = 300;
 interface OriginalControlsProps {
     isShown: boolean;
     setIsShown: (isShown: boolean) => void;
-    disabled: boolean;
-    canRevert: boolean;
     onRevert: () => void;
+    disabled?: boolean;
+    canRevert?: boolean;
+    // Without the text.
+    isCompact?: boolean;
 }
 
 export const OriginalControls: React.FC<OriginalControlsProps> = ({
     isShown,
     setIsShown,
-    disabled,
-    canRevert,
     onRevert,
+    disabled = false,
+    canRevert = true,
+    isCompact = false,
 }) => {
     const pressRef = useRef<{ time: number; wasShown: boolean } | undefined>(
         undefined,
@@ -50,17 +53,13 @@ export const OriginalControls: React.FC<OriginalControlsProps> = ({
         if (isFromKeyboard) setIsShown(!isShown);
     };
 
+    const revertButtonProps = {
+        disabled: disabled || !canRevert,
+        onClick: onRevert,
+    };
+
     return (
-        <Stack
-            direction="row"
-            spacing={1}
-            sx={{
-                flexShrink: 0,
-                mb: 1.5,
-                // Keep a distance to the window buttons of the Mac app.
-                mt: "max(0px, env(titlebar-area-height, 0px) - 20px)",
-            }}
-        >
+        <Stack direction="row" spacing={1}>
             <IconButton
                 aria-label={t("show_original")}
                 aria-pressed={isShown}
@@ -82,17 +81,33 @@ export const OriginalControls: React.FC<OriginalControlsProps> = ({
             >
                 <CompareIcon />
             </IconButton>
-            <Button
-                disabled={disabled || !canRevert}
-                startIcon={<HistoryIcon />}
-                sx={[
-                    editorIconButtonSx,
-                    { width: "auto", px: 2, fontSize: 14, fontWeight: 600 },
-                ]}
-                onClick={onRevert}
-            >
-                {t("revert_to_original")}
-            </Button>
+            {isCompact ? (
+                <IconButton
+                    aria-label={t("revert_to_original")}
+                    title={t("revert_to_original")}
+                    sx={editorIconButtonSx}
+                    {...revertButtonProps}
+                >
+                    <HistoryIcon />
+                </IconButton>
+            ) : (
+                <Button
+                    startIcon={<HistoryIcon />}
+                    sx={[
+                        editorIconButtonSx,
+                        {
+                            width: "auto",
+                            px: 2,
+                            fontSize: 14,
+                            fontWeight: 600,
+                            whiteSpace: "nowrap",
+                        },
+                    ]}
+                    {...revertButtonProps}
+                >
+                    {t("revert_to_original")}
+                </Button>
+            )}
         </Stack>
     );
 };

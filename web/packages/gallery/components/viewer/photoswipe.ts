@@ -5,9 +5,9 @@ import {
     forgetExifForItemData,
     forgetItemDataForFileID,
     forgetItemDataForFileIDIfNeeded,
-    itemDataForFile,
     updateFileInfoExifIfNeeded,
 } from "./data-source";
+import { itemDataForFile } from "./data-source-original";
 import {
     FileViewerPhotoSwipe as FileViewerPhotoSwipeCore,
     moreButtonID,

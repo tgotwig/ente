@@ -82,6 +82,7 @@ import {
     resetMoreMenuButtonOnMenuClose,
     type FileViewerPhotoSwipeDelegate,
 } from "./photoswipe";
+import { ViewerOriginalControls } from "./ViewerOriginalControls";
 
 const fileViewerBackStateKey = "__enteFileViewerBackState";
 
@@ -253,6 +254,10 @@ export const FileViewer: React.FC<FileViewerProps> = ({
         useState<HTMLElement | null>(null);
     const [openImageEditor, setOpenImageEditor] = useState(false);
     const [openConfirmDelete, setOpenConfirmDelete] = useState(false);
+    const [openConfirmRevert, setOpenConfirmRevert] = useState(false);
+    const [originalControlsEl, setOriginalControlsEl] = useState<
+        HTMLElement | undefined
+    >(undefined);
     const [openShortcuts, setOpenShortcuts] = useState(false);
 
     const [isFullscreen, setIsFullscreen] = useState(false);
@@ -375,6 +380,7 @@ export const FileViewer: React.FC<FileViewerProps> = ({
         setMoreMenuAnchorEl(null);
         setOpenImageEditor(false);
         setOpenConfirmDelete(false);
+        setOpenConfirmRevert(false);
         setOpenShortcuts(false);
         setIsFullscreen(false);
         onClose();
@@ -1255,6 +1261,7 @@ export const FileViewer: React.FC<FileViewerProps> = ({
                 !!moreMenuAnchorEl ||
                 openImageEditor ||
                 openConfirmDelete ||
+                openConfirmRevert ||
                 openShortcuts
             ) {
                 return true;
@@ -1289,6 +1296,7 @@ export const FileViewer: React.FC<FileViewerProps> = ({
             moreMenuAnchorEl,
             openImageEditor,
             openConfirmDelete,
+            openConfirmRevert,
             openShortcuts,
         ],
     );
@@ -1701,9 +1709,11 @@ export const FileViewer: React.FC<FileViewerProps> = ({
             });
 
             psRef.current = pswp;
+            setOriginalControlsEl(pswp.originalControlsElement);
 
             return () => {
                 log.debug(() => "Closing file viewer");
+                setOriginalControlsEl(undefined);
                 pswp.closeIfNeeded();
             };
         } else {
@@ -1959,6 +1969,20 @@ export const FileViewer: React.FC<FileViewerProps> = ({
                     onRevertToOriginal={onRevertToOriginal}
                 />
             )}
+            {originalControlsEl &&
+                onRevertToOriginal &&
+                activeAnnotatedFile.annotation.showEditImage && (
+                    <ViewerOriginalControls
+                        container={originalControlsEl}
+                        file={activeAnnotatedFile.file}
+                        {...{
+                            fileCollectionIDs,
+                            onRevertToOriginal,
+                            openConfirmRevert,
+                            setOpenConfirmRevert,
+                        }}
+                    />
+                )}
             <Shortcuts
                 open={openShortcuts}
                 onClose={handleShortcutsClose}

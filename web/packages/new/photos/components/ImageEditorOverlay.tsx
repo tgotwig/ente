@@ -62,7 +62,11 @@ import {
     editorIconButtonSx,
 } from "./ImageEditor.styles";
 
-import { editablePicture, useOriginal } from "./ImageEditor.original";
+import {
+    confirmRevertAttributes,
+    editablePicture,
+    useOriginal,
+} from "./ImageEditor.original";
 import {
     awaitLatestEditorRender,
     editorPreviewSize,
@@ -72,7 +76,7 @@ import {
     type EditorTransform,
 } from "./ImageEditor.render";
 import { ImageEditorFilters } from "./ImageEditorFilters";
-import { OriginalControls } from "./ImageEditorOriginalControls";
+import { OriginalControls } from "./OriginalControls";
 
 export type ImageEditorOverlayProps = ModalVisibilityProps & {
     file: EnteFile;
@@ -628,18 +632,12 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
             void loadCanvas();
             return;
         }
-        showMiniDialog({
-            title: t("revert_to_original"),
-            message: t("revert_to_original_message"),
-            continue: {
-                text: t("revert"),
-                color: "critical",
-                action: async () => {
-                    await onRevertToOriginal!(file);
-                    handleClose();
-                },
-            },
-        });
+        showMiniDialog(
+            confirmRevertAttributes(async () => {
+                await onRevertToOriginal!(file);
+                handleClose();
+            }),
+        );
     };
 
     const hasUnsavedEdits = transformationPerformed || coloursAdjusted;
@@ -718,13 +716,22 @@ export const ImageEditorOverlay: React.FC<ImageEditorOverlayProps> = ({
                     </IconButton>
                 )}
                 {onSaveInPlace && (
-                    <OriginalControls
-                        isShown={showOriginal}
-                        setIsShown={setShowOriginal}
-                        disabled={isBusy || !fileURL}
-                        canRevert={!!original || hasUnsavedEdits}
-                        onRevert={handleRevert}
-                    />
+                    <Box
+                        sx={{
+                            flexShrink: 0,
+                            mb: 1.5,
+                            // Keep a distance to the window buttons of the Mac app.
+                            mt: "max(0px, env(titlebar-area-height, 0px) - 20px)",
+                        }}
+                    >
+                        <OriginalControls
+                            isShown={showOriginal}
+                            setIsShown={setShowOriginal}
+                            disabled={isBusy || !fileURL}
+                            canRevert={!!original || hasUnsavedEdits}
+                            onRevert={handleRevert}
+                        />
+                    </Box>
                 )}
                 <Stack
                     direction="row"

@@ -120,6 +120,8 @@ export class FileViewerPhotoSwipe<
         FileViewerPhotoSwipeAnnotatedFile,
 > {
     private pswp: PhotoSwipe;
+    // The place for the buttons of edited photos, filled by the file viewer.
+    originalControlsElement: HTMLElement | undefined;
 
     constructor({
         initialIndex,
@@ -1059,6 +1061,17 @@ export class FileViewerPhotoSwipe<
                             : "";
                 });
             };
+
+            if (useIslandLayout) {
+                ui.registerElement({
+                    name: "ente-original",
+                    order: 5,
+                    isButton: false,
+                    onInit: (element) => {
+                        this.originalControlsElement = element;
+                    },
+                });
+            }
 
             const lastProgressByFileID = new Map<
                 number,
